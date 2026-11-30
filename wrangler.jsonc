@@ -1,0 +1,33 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"compatibility_date": "2026-11-23",
+	"compatibility_flags": [
+		"global_fetch_strictly_public"
+	],
+	"name": "film-archive",
+	"main": "@astrojs/cloudflare/entrypoints/server",
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS"
+	},
+	"observability": {
+		"enabled": true
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "film-archive",
+			"database_id": "57df8935-0eb4-4c61-aced-666d036d42af"
+		}
+	],
+	"r2_buckets": [
+		{
+			"bucket_name": "film-archive-public",
+			"binding": "PHOTOS_PUBLIC"
+		},
+		{
+			"bucket_name": "film-archive-private",
+			"binding": "PHOTOS_PRIVATE"
+		}
+	]
+}
