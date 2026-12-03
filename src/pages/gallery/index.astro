@@ -1,0 +1,26 @@
+---
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import PhotoGrid from '../../components/gallery/PhotoGrid.astro';
+import GalleryFilters from '../../components/gallery/GalleryFilters.astro';
+import { getGalleryFilters } from '../../lib/gallery/filters';
+import { getGalleryParams, getPublicFilterOptions, isPublicWorker, listPublicPhotos } from '../../lib/gallery/photos';
+import { galleryHref } from '../../lib/gallery/links';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+if (!isPublicWorker()) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+const { sort, page } = getGalleryParams(Astro.url);
+const filters = getGalleryFilters(Astro.url.searchParams);
+const [gallery, options] = await Promise.all([
+    listPublicPhotos(sort, page, undefined, filters, Astro.locals.friend),
+    getPublicFilterOptions(Astro.locals.friend),
+]);
+if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref('/gallery', sort, 1, filters), 302);
+---
+
+<ArchiveLayout title="Gallery">
+    <h1 class="archive-title">Gallery</h1>
+    <GalleryFilters {filters} {options} {sort} />
+    <PhotoGrid {...gallery} {sort} {page} {filters} path="/gallery" />
+</ArchiveLayout>

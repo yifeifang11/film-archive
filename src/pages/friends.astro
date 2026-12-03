@@ -1,0 +1,27 @@
+---
+import ArchiveLayout from '../layouts/ArchiveLayout.astro';
+import { friendAccessEnabled } from '../lib/friends/session';
+
+export const prerender = false;
+
+const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
+for (const [name, value] of Object.entries(headers)) Astro.response.headers.set(name, value);
+if (!friendAccessEnabled()) return new Response('Not found.', { status: 404, headers });
+if (Astro.locals.friend) return new Response(null, { status: 303, headers: { ...headers, Location: '/gallery' } });
+
+const error = Astro.url.searchParams.get('error');
+const message = error === 'password' ? 'That password didn’t match.'
+    : error === 'limited' ? 'Too many sign-in attempts. Try again in a minute.' : '';
+---
+
+<ArchiveLayout title="Friend access">
+    <h1 class="archive-title">Friend access</h1>
+    <form class="friend-form" action="/api/friends/login" method="post">
+        {message && <p role="alert">{message}</p>}
+        <div class="filter-field">
+            <label for="friend-password">Shared password</label>
+            <input id="friend-password" name="password" type="password" autocomplete="current-password" required maxlength="256" />
+        </div>
+        <button class="friend-button" type="submit">Unlock photos</button>
+    </form>
+</ArchiveLayout>

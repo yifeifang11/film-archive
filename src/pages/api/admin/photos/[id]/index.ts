@@ -1,0 +1,30 @@
+import { env } from 'cloudflare:workers';
+import { adminApi, AdminError, adminJson } from '../../../../../lib/admin/access';
+import { integer, optionalDate, optionalText, readAdminForm } from '../../../../../lib/admin/input';
+
+export const prerender = false;
+
+export const PATCH = adminApi(async ({ request, params }) => {
+    const body = await readAdminForm(request);
+    for (const field of ['description', 'date_taken', 'frame_number', 'roll_id']) {
+        if (!(field in body)) throw new AdminError(400, `Missing field: ${field}.`);
+    }
+    const title = optionalText(body.title, 'Title', 160);
+    const description = optionalText(body.description, 'Description', 4000);
+    const dateTaken = optionalDate(body.date_taken, 'Date taken');
+    const frameNumber = body.frame_number === null ? null : integer(body.frame_number, 'Frame number', 0);
+    const rollId = optionalText(body.roll_id, 'Roll ID', 120);
+    if (rollId && !await env.DB.prepare('SELECT id FROM rolls WHERE id = ?').bind(rollId).first()) {
+        throw new AdminError(400, 'The selected roll does not exist.');
+    }
+
+    const result = await env.DB.prepare(`
+        UPDATE photos SET title = CASE WHEN ? THEN ? ELSE title END,
+            description = ?, date_taken = ?, frame_number = ?, roll_id = ?,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND status IN ('draft', 'published')
+    `).bind('title' in body ? 1 : 0, title, description, dateTaken, frameNumber, rollId, params.id).run();
+
+    if (result.meta.changes !== 1) throw new AdminError(404, 'Editable photo not found.');
+    return adminJson({ id: params.id });
+});

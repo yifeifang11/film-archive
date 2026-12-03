@@ -13,6 +13,13 @@
 	"observability": {
 		"enabled": true
 	},
+	"ratelimits": [
+		{
+			"name": "FRIEND_LOGIN_LIMIT",
+			"namespace_id": "50501",
+			"simple": { "limit": 5, "period": 60 }
+		}
+	],
 	"d1_databases": [
 		{
 			"binding": "DB",
@@ -29,5 +36,28 @@
 			"bucket_name": "film-archive-private",
 			"binding": "PHOTOS_PRIVATE"
 		}
-	]
+	],
+	"env": {
+		"admin": {
+			"name": "film-archive-admin",
+			"workers_dev": true,
+			"preview_urls": false,
+			"ratelimits": [],
+			"vars": {
+				"ADMIN_HOSTNAME": "film-archive-admin.yifeifang.workers.dev",
+				"ALLOW_PRIVATE_PUBLICATION": "true"
+			},
+			"d1_databases": [
+			{
+				"binding": "DB",
+				"database_name": "film-archive",
+				"database_id": "57df8935-0eb4-4c61-aced-666d036d42af"
+			}
+			],
+			"r2_buckets": [
+			{ "binding": "PHOTOS_PUBLIC", "bucket_name": "film-archive-public" },
+			{ "binding": "PHOTOS_PRIVATE", "bucket_name": "film-archive-private" }
+			]
+		}
+	}
 }

@@ -1,0 +1,20 @@
+export type PhotoStatus = 'draft' | 'published' | 'processing' | 'failed' | 'archived';
+
+export type AdminPhoto = {
+    id: string;
+    visibility: 'public' | 'private';
+    status: PhotoStatus;
+    title: string | null;
+    description: string | null;
+    date_taken: string | null;
+    frame_number: number | null;
+    roll_id: string | null;
+    uploaded_at: string;
+};
+
+export type Camera = { id: string; manufacturer: string; model: string };
+export type FilmStock = { id: string; manufacturer: string; name: string; iso: number };
+export type Roll = { id: string; name: string; camera_id: string; film_stock_id: string };
+
+export type Catalog = { cameras: Camera[]; filmStocks: FilmStock[]; rolls: Roll[] };
+export type PhotoPage = { photos: AdminPhoto[]; hasNext: boolean };
