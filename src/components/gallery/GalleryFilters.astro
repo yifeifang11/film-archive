@@ -1,0 +1,59 @@
+---
+import type { GalleryFilters } from '../../lib/gallery/filters';
+import { galleryHref } from '../../lib/gallery/links';
+import type { PhotoSort } from '../../lib/gallery/links';
+import type { getPublicFilterOptions } from '../../lib/gallery/photos';
+
+interface Props {
+    filters: GalleryFilters;
+    options: Awaited<ReturnType<typeof getPublicFilterOptions>>;
+    sort: PhotoSort;
+}
+
+const { filters, options, sort } = Astro.props;
+const { color, ...otherFilters } = filters;
+const selects = [
+    { name: 'camera', label: 'Camera', options: options.cameras, empty: 'Any camera' },
+    { name: 'film', label: 'Film stock', options: options.films, empty: 'Any film stock' },
+    { name: 'roll', label: 'Roll', options: options.rolls, empty: 'Any roll' },
+] as const;
+---
+
+<form class="gallery-filters" action="/gallery" method="get" role="search" aria-label="Search and filter photos">
+    {sort === 'oldest' && !color && <input type="hidden" name="sort" value={sort} />}
+    {color && <input type="hidden" name="color" value={color} />}
+    <div class="filter-field search-field">
+        <label for="gallery-search">Search descriptions</label>
+        <input id="gallery-search" name="q" type="search" maxlength="160" value={filters.q ?? ''} />
+    </div>
+    {selects.map(({ name, label, options, empty }) => (
+        <div class="filter-field">
+            <label for={`gallery-${name}`}>{label}</label>
+            <select name={name} id={`gallery-${name}`}>
+                <option value="">{empty}</option>
+                {options.map(({ id, label }) => <option value={id} selected={filters[name] === id}>{label}</option>)}
+            </select>
+        </div>
+    ))}
+    <div class="filter-field">
+        <label for="gallery-start">Taken from</label>
+        <input id="gallery-start" name="fromDate" type="date" value={filters.fromDate ?? ''} />
+    </div>
+    <div class="filter-field">
+        <label for="gallery-end">Taken through</label>
+        <input id="gallery-end" name="toDate" type="date" value={filters.toDate ?? ''} />
+    </div>
+    <div class="filter-actions">
+        <button type="submit">Apply filters</button>
+        {Object.keys(filters).length > 0 && <a href={galleryHref('/gallery', sort)}>Clear filters</a>}
+    </div>
+</form>
+
+{color && (
+    <div class="color-filter-summary">
+        <span class="swatch" style={`--swatch: #${color}`} aria-hidden="true"></span>
+        <span>Similar to #{color.toUpperCase()}</span>
+        <span class="color-filter-order">Highest color coverage first</span>
+        <a href={galleryHref('/gallery', sort, 1, otherFilters)}>Clear color</a>
+    </div>
+)}

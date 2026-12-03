@@ -10,7 +10,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "generate-types": "wrangler types"
+    "generate-types": "wrangler types",
+    "upload": "node scripts/upload.ts"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",
@@ -18,8 +19,14 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "astro": "^7.4.13",
+    "jose": "^6.2.19",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "wrangler": "^4.169.1"
+  },
+  "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1181.0",
+    "extract-colors": "^4.2.1",
+    "sharp": "^0.35.6"
   }
 }

@@ -1,0 +1,33 @@
+---
+import AdminDashboard from '../../components/admin/AdminDashboard';
+import { env } from 'cloudflare:workers';
+import { adminHeaders, hasAdminAccess, isAdminHost } from '../../lib/admin/access';
+import '../../styles/admin.css';
+
+export const prerender = false;
+
+if (!isAdminHost(Astro.url)) return new Response('Not found.', { status: 404, headers: adminHeaders });
+if (!await hasAdminAccess(Astro.request)) {
+    return new Response('Access denied.', { status: 403, headers: adminHeaders });
+}
+for (const [name, value] of Object.entries(adminHeaders)) Astro.response.headers.set(name, value);
+---
+
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Film Archive Admin</title>
+    </head>
+    <body>
+        <main class="admin">
+            <header class="admin-heading">
+                <h1>Film Archive <span>Admin</span></h1>
+            </header>
+            <AdminDashboard client:only="react" allowPrivatePublication={env.ALLOW_PRIVATE_PUBLICATION === 'true'}>
+                <p slot="fallback">Loading dashboard…</p>
+            </AdminDashboard>
+        </main>
+    </body>
+</html>

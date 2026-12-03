@@ -1,0 +1,61 @@
+---
+import { responsivePhoto } from '../../lib/gallery/images';
+import { galleryHref, photoHref } from '../../lib/gallery/links';
+import type { PhotoSort } from '../../lib/gallery/links';
+import type { GalleryFilters } from '../../lib/gallery/filters';
+import { photoLabel } from '../../lib/gallery/photos';
+import type { PublicPhoto } from '../../lib/gallery/photos';
+
+interface Props {
+    photos: PublicPhoto[];
+    sort: PhotoSort;
+    page: number;
+    hasNext: boolean;
+    path: string;
+    fromRoll?: boolean;
+    filters?: GalleryFilters;
+}
+
+const { photos, sort, page, hasNext, path, fromRoll = false, filters = {} } = Astro.props;
+---
+
+{!filters.color && <nav class="sort-links" aria-label="Sort photographs">
+    <a href={galleryHref(path, 'newest', 1, filters)} aria-current={sort === 'newest' ? 'true' : undefined}>Newest first</a>
+    <a href={galleryHref(path, 'oldest', 1, filters)} aria-current={sort === 'oldest' ? 'true' : undefined}>Oldest first</a>
+</nav>}
+
+{photos.length ? (
+    <ul class="photo-grid">
+        {photos.map((photo, index) => {
+            const image = responsivePhoto(photo, false);
+            return (
+                <li>
+                    <a class="photo-card" href={photoHref(photo.id, sort, fromRoll, filters, page)}>
+                        <img
+                            {...image}
+                            width={photo.width}
+                            height={photo.height}
+                            sizes="(min-width: 80rem) 585px, (min-width: 48rem) 44vw, 92vw"
+                            loading={index < 2 ? 'eager' : 'lazy'}
+                            fetchpriority={index === 0 ? 'high' : undefined}
+                            decoding="async"
+                            alt={photo.description || ''}
+                        />
+                        <span class="photo-caption">
+                            <strong>{photoLabel(photo)}</strong>
+                            <span>{[!fromRoll && photo.roll_name, photo.film_stock].filter(Boolean).join(' · ')}</span>
+                        </span>
+                    </a>
+                </li>
+            );
+        })}
+    </ul>
+) : <p class="archive-empty">{Object.keys(filters).length ? 'No photographs match these filters.' : 'No published photographs yet.'}</p>}
+
+{(page > 1 || hasNext) && (
+    <nav class="archive-pagination" aria-label="Gallery pages">
+        {page > 1 && <a rel="prev" href={galleryHref(path, sort, page - 1, filters)}>Previous page</a>}
+        <span>Page {page}</span>
+        {hasNext && <a rel="next" href={galleryHref(path, sort, page + 1, filters)}>Next page</a>}
+    </nav>
+)}

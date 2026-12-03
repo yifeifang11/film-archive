@@ -1,0 +1,24 @@
+---
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import PhotoGrid from '../../components/gallery/PhotoGrid.astro';
+import { findPublicRoll, getGalleryParams, isPublicWorker, listPublicPhotos } from '../../lib/gallery/photos';
+import { galleryHref } from '../../lib/gallery/links';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { id } = Astro.params;
+const roll = isPublicWorker() && id ? await findPublicRoll(id, Astro.locals.friend) : null;
+if (!roll || !id) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+const { sort, page } = getGalleryParams(Astro.url);
+const gallery = await listPublicPhotos(sort, page, id, undefined, Astro.locals.friend);
+const path = `/rolls/${encodeURIComponent(id)}`;
+if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref(path, sort), 302);
+---
+
+<ArchiveLayout title={roll.name}>
+    <a class="back-link" href={galleryHref('/gallery', sort)}>← Gallery</a>
+    <h1 class="archive-title">{roll.name}</h1>
+    <p class="archive-note">{roll.camera} · {roll.film_stock}</p>
+    <PhotoGrid {...gallery} {sort} {page} {path} fromRoll />
+</ArchiveLayout>

@@ -1,0 +1,85 @@
+---
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import { responsivePhoto } from '../../lib/gallery/images';
+import { galleryHref, photoHref } from '../../lib/gallery/links';
+import { getGalleryFilters } from '../../lib/gallery/filters';
+import { findPublicPhoto, getGalleryParams, getPublicNeighbors, getPublicPalette, isPublicWorker, photoLabel } from '../../lib/gallery/photos';
+
+export const prerender = false;
+
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { id } = Astro.params;
+const photo = isPublicWorker() && id ? await findPublicPhoto(id, Astro.locals.friend) : null;
+if (!photo) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+
+const { sort, page } = getGalleryParams(Astro.url);
+const rollPath = photo.roll_id ? `/rolls/${encodeURIComponent(photo.roll_id)}` : null;
+const fromRoll = Boolean(rollPath && Astro.url.searchParams.get('from') === 'roll');
+const filters = fromRoll ? {} : getGalleryFilters(Astro.url.searchParams);
+const [{ results: palette }, [previous, next]] = await Promise.all([
+    getPublicPalette(photo.id, Astro.locals.friend),
+    getPublicNeighbors(photo, sort, fromRoll, filters, Astro.locals.friend),
+]);
+const title = photoLabel(photo);
+const image = responsivePhoto(photo, true);
+const captureDate = photo.date_taken ? new Date(`${photo.date_taken.slice(0, 10)}T00:00:00Z`) : null;
+const formattedDate = captureDate && Number.isFinite(captureDate.getTime())
+    ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(captureDate)
+    : photo.date_taken;
+const backPath = fromRoll && rollPath ? rollPath : '/gallery';
+const backLabel = fromRoll ? photo.roll_name : 'Gallery';
+
+function formatCoverage(proportion: number) {
+    const percent = proportion * 100;
+    if (percent <= 0 || percent >= 1) return `${Math.round(percent)}%`;
+    const rounded = percent.toFixed(1);
+    return rounded === '0.0' ? '<0.1%' : `${rounded}%`;
+}
+---
+
+<ArchiveLayout {title} description={photo.description ?? undefined}>
+    <a class="back-link" href={galleryHref(backPath, sort, page, filters)}>← {backLabel}</a>
+    <article class="photo-detail">
+        <div class="detail-image">
+            <img {...image}
+                width={photo.width} height={photo.height}
+                sizes="(min-width: 80rem) 840px, (min-width: 64rem) 65vw, 92vw"
+                alt={photo.description || title}
+                fetchpriority="high"
+            />
+        </div>
+        <div class="detail-notes">
+            <h1>{title}</h1>
+            {photo.description && <p class="photo-description">{photo.description}</p>}
+            <dl class="photo-metadata">
+                {formattedDate && <div><dt>Taken</dt><dd><time datetime={photo.date_taken ?? undefined}>{formattedDate}</time></dd></div>}
+                {photo.camera && <div><dt>Camera</dt><dd>{photo.camera}</dd></div>}
+                {photo.film_stock && <div><dt>Film stock</dt><dd>{photo.film_stock}</dd></div>}
+                {rollPath && <div><dt>Roll</dt><dd><a href={galleryHref(rollPath, sort)}>{photo.roll_name}</a></dd></div>}
+                {photo.frame_number !== null && <div><dt>Frame</dt><dd>{photo.frame_number}</dd></div>}
+            </dl>
+            {palette.length > 0 && (
+                <section class="photo-palette" aria-label="Dominant colors">
+                    <h2>Dominant colors</h2>
+                    <ul>
+                        {palette.map(({ hex, proportion }) => (
+                            <li>
+                                <a class="palette-link"
+                                    href={galleryHref('/gallery', 'newest', 1, { color: hex.slice(1).toLowerCase() })}
+                                    aria-label={`Find photos with colors similar to ${hex.toUpperCase()} · ${formatCoverage(proportion)}`}
+                                >
+                                    <span class="swatch" aria-hidden="true" style={`--swatch: ${hex}`}></span>
+                                    <span>{hex.toUpperCase()} · {formatCoverage(proportion)}</span>
+                                </a>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+            )}
+        </div>
+    </article>
+    {(previous || next) && <nav class="photo-neighbors" aria-label="Photograph navigation">
+        {previous && <a href={photoHref(previous.id, sort, fromRoll, filters, page)} rel="prev">← Previous photo</a>}
+        {next && <a href={photoHref(next.id, sort, fromRoll, filters, page)} rel="next">Next photo →</a>}
+    </nav>}
+</ArchiveLayout>
