@@ -93,6 +93,19 @@ Visit `http://127.0.0.1:4321/admin` (or use the port reported by Astro). Local
 development uses the emulated D1 and R2 resources. Cloudflare Access is still
 required on the deployed dashboard.
 
+Select inbox checkboxes to edit shared metadata or change publication status
+for up to one page at a time. Visibility changes and deletion are single-photo
+actions. An interrupted storage action hides the photo while it is pending;
+use its **Retry** button to finish it.
+
+If you enable a direct public image domain, set the same
+`PUBLIC_PHOTOS_BASE_URL` on the admin Worker, along with
+`PUBLIC_PHOTOS_ZONE_ID` and the secret `PUBLIC_PHOTOS_PURGE_TOKEN` with
+cache-purge permission for that zone. This allows moves to private and
+deletions to purge public image URLs after removing the public copies. The
+`workers.dev` image route checks publication and visibility before serving
+any cached response.
+
 ## Public gallery
 
 The public Worker serves `/gallery`, individual photo pages, and roll pages.

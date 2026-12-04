@@ -7,19 +7,21 @@ export const prerender = false;
 
 export const POST = adminApi(async ({ request, params }) => {
     const { action } = await readAdminForm(request);
-    if (action !== 'publish' && action !== 'unpublish') {
-        throw new AdminError(400, 'Choose publish or unpublish.');
+    if (action !== 'publish' && action !== 'unpublish' && action !== 'archive') {
+        throw new AdminError(400, 'Choose publish, unpublish, or archive.');
     }
 
     const photo = await getPhotoStorage(params.id);
     if (!photo) throw new AdminError(404, 'Photo not found.');
+    if (photo.storage_action) throw new AdminError(409, 'Finish the pending storage operation first.');
     if (action === 'publish' && photo.visibility === 'private' && env.ALLOW_PRIVATE_PUBLICATION !== 'true') {
         throw new AdminError(409, 'Private publishing is disabled.');
     }
-    const current = action === 'publish' ? 'draft' : 'published';
-    const next = action === 'publish' ? 'published' : 'draft';
-    if (photo.status === next) return adminJson({ status: next });
-    if (photo.status !== current) throw new AdminError(409, 'This photo cannot change publication status yet.');
+    const next = action === 'publish' ? 'published' : action === 'archive' ? 'archived' : 'draft';
+    if (photo.status === next) return adminJson({ status: next, outcome: 'skipped' });
+    if ((action === 'publish' && photo.status !== 'draft') || !['draft', 'published', 'archived'].includes(photo.status)) {
+        throw new AdminError(409, 'This photo cannot change publication status yet.');
+    }
 
     if (action === 'publish') {
         const { small_key, medium_key, large_key } = photo;
@@ -32,15 +34,17 @@ export const POST = adminApi(async ({ request, params }) => {
         const result = await env.DB.prepare(`
             UPDATE photos SET status = 'published', published_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND visibility = ? AND status = 'draft' AND small_key = ? AND medium_key = ? AND large_key = ?
+                AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
         `).bind(params.id, photo.visibility, small_key, medium_key, large_key).run();
         if (result.meta.changes !== 1) throw new AdminError(409, 'The photo changed. Refresh and try again.');
     } else {
         const result = await env.DB.prepare(`
-            UPDATE photos SET status = 'draft', published_at = NULL, updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND visibility = ? AND status = 'published'
-        `).bind(params.id, photo.visibility).run();
+            UPDATE photos SET status = ?, published_at = NULL, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND visibility = ? AND status = ?
+                AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
+        `).bind(next, params.id, photo.visibility, photo.status).run();
         if (result.meta.changes !== 1) throw new AdminError(409, 'The photo changed. Refresh and try again.');
     }
 
-    return adminJson({ status: next });
+    return adminJson({ status: next, outcome: 'updated' });
 });

@@ -12,6 +12,8 @@ declare namespace Cloudflare {
         SESSION_SECRET?: string;
         FRIEND_LOGIN_LIMIT?: RateLimit;
         ALLOW_PRIVATE_PUBLICATION?: string;
+        PUBLIC_PHOTOS_ZONE_ID?: string;
+        PUBLIC_PHOTOS_PURGE_TOKEN?: string;
     }
 }
 
