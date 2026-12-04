@@ -10,7 +10,10 @@ export type AdminPhoto = {
     frame_number: number | null;
     roll_id: string | null;
     uploaded_at: string;
+    storage_action: 'public' | 'private' | 'delete' | null;
 };
+
+export type BulkResult = { id: string; outcome: 'updated' | 'skipped' | 'failed'; detail?: string };
 
 export type Camera = { id: string; manufacturer: string; model: string };
 export type FilmStock = { id: string; manufacturer: string; name: string; iso: number };

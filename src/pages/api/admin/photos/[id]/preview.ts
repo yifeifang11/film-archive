@@ -9,7 +9,7 @@ export const GET = adminApi(async ({ params, url }) => {
     if (size !== 'small' && size !== 'medium') throw new AdminError(400, 'Unknown preview size.');
 
     const photo = await getPhotoStorage(params.id);
-    if (!photo || !['draft', 'published', 'archived'].includes(photo.status)) {
+    if (!photo || photo.storage_action || !['draft', 'published', 'archived'].includes(photo.status)) {
         throw new AdminError(404, 'Preview not found.');
     }
     const key = size === 'small' ? photo.small_key : photo.medium_key;

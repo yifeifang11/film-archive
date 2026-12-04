@@ -15,8 +15,10 @@ export const GET = adminApi(async ({ url }) => {
     }
 
     const { results } = await env.DB.prepare(`
-        SELECT id, visibility, status, title, description, date_taken, frame_number, roll_id, uploaded_at
-        FROM photos WHERE status = ?
+        SELECT id, visibility, coalesce(prior_status, photos.status) AS status,
+            title, description, date_taken, frame_number, roll_id, uploaded_at, target AS storage_action
+        FROM photos LEFT JOIN photo_storage_operations ON photo_id = photos.id
+        WHERE coalesce(prior_status, photos.status) = ?
         ORDER BY uploaded_at DESC, id DESC LIMIT ? OFFSET ?
     `).bind(status, pageSize + 1, (page - 1) * pageSize).all<AdminPhoto>();
 

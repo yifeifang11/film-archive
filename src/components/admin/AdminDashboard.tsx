@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { AdminPhoto, Catalog, PhotoPage, PhotoStatus } from '../../lib/admin/types';
+import type { AdminPhoto, BulkResult, Catalog, PhotoPage, PhotoStatus } from '../../lib/admin/types';
+import BulkEditor from './BulkEditor';
+import type { BulkPublication } from './BulkEditor';
 
 const filters: { value: PhotoStatus; label: string }[] = [
     { value: 'draft', label: 'Drafts' },
@@ -41,18 +43,19 @@ function photoTitle(photo: AdminPhoto) {
 }
 
 function previewAvailable(photo: AdminPhoto) {
-    return photo.status === 'draft' || photo.status === 'published' || photo.status === 'archived';
+    return !photo.storage_action && ['draft', 'published', 'archived'].includes(photo.status);
 }
 
-function PhotoEditor({ photo, catalog, busy, onSave, allowPrivatePublication }: {
+function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePublication }: {
     photo: AdminPhoto;
     catalog: Catalog;
     busy: boolean;
     onSave: (event: FormEvent<HTMLFormElement>) => void;
     allowPrivatePublication: boolean;
+    onStorage: (action: 'public' | 'private' | 'delete') => void;
 }) {
     const uploaded = new Date(photo.uploaded_at.includes('T') ? photo.uploaded_at : photo.uploaded_at.replace(' ', 'T') + 'Z');
-    const editable = photo.status === 'draft' || photo.status === 'published';
+    const editable = !photo.storage_action && (photo.status === 'draft' || photo.status === 'published');
     return (
         <section className="photo-editor" aria-label="Selected photo">
             {previewAvailable(photo) && (
@@ -101,6 +104,26 @@ function PhotoEditor({ photo, catalog, busy, onSave, allowPrivatePublication }: 
                             )}
                         </fieldset>
                     </form>
+                )}
+                {photo.storage_action ? (
+                    <div className="admin-action-group">
+                        <p className="hint">This photo is hidden while its storage operation is pending.</p>
+                        <button type="button" disabled={busy} onClick={() => onStorage(photo.storage_action!)}>
+                            {photo.storage_action === 'delete' ? 'Retry deletion' : 'Retry visibility change'}
+                        </button>
+                    </div>
+                ) : photo.status !== 'processing' && (
+                    <>
+                        <div className="admin-action-group">
+                            <button type="button" disabled={busy} onClick={() => onStorage(photo.visibility === 'public' ? 'private' : 'public')}>
+                                Make {photo.visibility === 'public' ? 'private' : 'public'}
+                            </button>
+                        </div>
+                        <details className="admin-action-group">
+                            <summary>Photo actions</summary>
+                            <button className="danger" type="button" disabled={busy} onClick={() => onStorage('delete')}>Delete photo</button>
+                        </details>
+                    </>
                 )}
             </div>
         </section>
@@ -168,6 +191,8 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
     const [filter, setFilter] = useState<PhotoStatus>('draft');
     const [page, setPage] = useState(1);
     const [selection, setSelection] = useState('');
+    const [checked, setChecked] = useState<string[]>([]);
+    const [bulkResults, setBulkResults] = useState<(BulkResult & { label: string })[]>([]);
     const [photoPage, setPhotoPage] = useState<PhotoPage | null>(null);
     const [catalog, setCatalog] = useState(emptyCatalog);
     const [catalogReady, setCatalogReady] = useState(false);
@@ -197,11 +222,13 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
 
     const photos = photoPage?.photos ?? [];
     const selected = photos.find(({ id }) => id === selection) ?? photos[0];
+    const bulkPhotos = photos.filter(({ id }) => checked.includes(id));
 
     function changePage(nextFilter: PhotoStatus, nextPage: number) {
         setPhotoPage(null);
         setListError('');
         setSelection('');
+        setChecked([]);
         setFilter(nextFilter);
         setPage(nextPage);
     }
@@ -241,6 +268,74 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
         }, action === 'publish' ? 'Photo published.' : action === 'unpublish' ? 'Photo moved to drafts.' : 'Photo saved.');
     }
 
+    function storageAction(action: 'public' | 'private' | 'delete') {
+        if (!selected || busy) return;
+        const text = action === 'delete'
+            ? 'Permanently delete this photo and its stored image files?'
+            : action === 'private'
+                ? 'Make this photo private? Published photos will require friend access. Previously saved copies may still exist.'
+                : 'Make this photo public? Its image files will move to the public bucket. If it is published, anyone can see it.';
+        if (!window.confirm(text)) return;
+        void mutate(async () => {
+            try {
+                const path = photoPath(selected.id);
+                if (action === 'delete') await jsonRequest(path, { method: 'DELETE' });
+                else await writeJson(`${path}/visibility`, 'PATCH', { visibility: action });
+            } finally {
+                setRevision((value) => value + 1);
+            }
+        }, action === 'delete' ? 'Photo deleted.' : `Photo is now ${action}.`);
+    }
+
+    function reportBulk(results: BulkResult[]) {
+        setBulkResults(results.map((result) => {
+            const photo = bulkPhotos.find(({ id }) => id === result.id);
+            return { ...result, label: photo ? `${photoTitle(photo)} · ${photo.id.slice(0, 8)}` : result.id };
+        }));
+        setRevision((value) => value + 1);
+    }
+
+    function applyBulkMetadata(fields: { roll_id?: string | null; date_taken?: string | null }) {
+        void mutate(async () => {
+            const { results } = await jsonRequest<{ results: BulkResult[] }>('/api/admin/photos/bulk', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...fields, ids: bulkPhotos.map(({ id }) => id) }),
+            });
+            reportBulk(results);
+        }, '');
+    }
+
+    function applyBulkPublication(action: BulkPublication) {
+        if (action === 'publish' && !window.confirm(`Publish ${bulkPhotos.length} selected photos with their current visibility?`)) return;
+        void mutate(async () => {
+            const results = [];
+            for (const { id } of bulkPhotos) {
+                try {
+                    const result = await writeJson(`${photoPath(id)}/publication`, 'POST', { action }) as Pick<BulkResult, 'outcome'>;
+                    results.push({ id, outcome: result.outcome });
+                } catch (error) {
+                    results.push({ id, outcome: 'failed' as const, detail: error instanceof Error ? error.message : 'Try this photo again.' });
+                }
+            }
+            reportBulk(results);
+        }, '');
+    }
+
+    async function createBulkRoll(data: FormData) {
+        let createdId: string | undefined;
+        await mutate(async () => {
+            const roll = { name: String(data.get('name')), camera_id: String(data.get('camera_id')), film_stock_id: String(data.get('film_stock_id')) };
+            const { id } = await jsonRequest<{ id: string }>('/api/admin/catalog', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...roll, kind: 'roll' }),
+            });
+            createdId = id;
+            setCatalog((current) => ({ ...current, rolls: [...current.rolls, { ...roll, id }] }));
+        }, 'Roll added. Apply metadata to assign it.');
+        return createdId;
+    }
+
     function createCatalogItem(kind: 'camera' | 'film' | 'roll', event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         const form = event.currentTarget;
@@ -257,6 +352,12 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
             <div className="feedback" aria-live="polite">
                 {notice && <p role="status">{notice}</p>}
                 {(error || listError || catalogError) && <p role="alert">{error || listError || catalogError}</p>}
+                {bulkResults.length > 0 && <details className="bulk-report" open>
+                    <summary>{(['updated', 'skipped', 'failed'] as const).map((outcome) =>
+                        `${bulkResults.filter((item) => item.outcome === outcome).length} ${outcome}`).join(' · ')}</summary>
+                    <ul>{bulkResults.map(({ id, outcome, label, detail }) =>
+                        <li key={id}>{label} — {outcome}{detail && ` (${detail})`}</li>)}</ul>
+                </details>}
             </div>
             <div className="admin-workspace">
                 <section className="draft-list" aria-label="Photo inbox">
@@ -268,10 +369,20 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
                     </div>
                     {!photoPage && !listError && <p className="empty">Loading photos…</p>}
                     {photoPage && !photos.length && <p className="empty">No photos in this view.</p>}
+                    {photos.length > 0 && <div className="actions bulk-selection">
+                        <button type="button" disabled={busy} onClick={() => setChecked(photos.map(({ id }) => id))}>Select page</button>
+                        {bulkPhotos.length > 0 && <button type="button" disabled={busy} onClick={() => setChecked([])}>Clear selection</button>}
+                    </div>}
                     <ul className="photo-list">
                         {photos.map((photo) => (
                             <li key={photo.id}>
-                                <button type="button" aria-pressed={selected?.id === photo.id} disabled={busy} onClick={() => setSelection(photo.id)}>
+                                <input type="checkbox" aria-label={`Select ${photoTitle(photo)} ${photo.id.slice(0, 8)}`}
+                                    disabled={busy} checked={checked.includes(photo.id)} onChange={({ target }) => {
+                                        const isChecked = target.checked;
+                                        setChecked((current) => isChecked ? [...current, photo.id] : current.filter((id) => id !== photo.id));
+                                    }} />
+                                <button type="button" aria-pressed={!bulkPhotos.length && selected?.id === photo.id} disabled={busy}
+                                    onClick={() => { setSelection(photo.id); setChecked([]); }}>
                                     {previewAvailable(photo) && <img src={`${photoPath(photo.id)}/preview?size=small`} alt="" loading="lazy" />}
                                     <span>{photoTitle(photo)}<small>{photo.visibility} · {photo.id.slice(0, 8)}</small></span>
                                 </button>
@@ -286,8 +397,11 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
                         </nav>
                     )}
                 </section>
-                {selected && <PhotoEditor key={`${selected.id}:${catalogReady}`} photo={selected} catalog={catalog}
-                    busy={busy || !catalogReady} onSave={savePhoto} allowPrivatePublication={allowPrivatePublication} />}
+                {bulkPhotos.length > 0 ? (
+                    <BulkEditor count={bulkPhotos.length} catalog={catalog} busy={busy || !catalogReady}
+                        apply={applyBulkMetadata} publish={applyBulkPublication} createRoll={createBulkRoll} />
+                ) : selected && <PhotoEditor key={`${selected.id}:${catalogReady}`} photo={selected} catalog={catalog}
+                    busy={busy || !catalogReady} onSave={savePhoto} onStorage={storageAction} allowPrivatePublication={allowPrivatePublication} />}
             </div>
             <CatalogEditor catalog={catalog} busy={busy} onCreate={createCatalogItem} />
         </>
