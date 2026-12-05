@@ -44,3 +44,40 @@ export const POST = adminApi(async ({ request }) => {
     }
     return adminJson({ id }, 201);
 });
+
+export const PATCH = adminApi(async ({ request }) => {
+    const body = await readAdminForm(request);
+    if (body.kind !== 'roll') throw new AdminError(400, 'Choose a roll.');
+    const id = requiredText(body.id, 'Roll');
+    const camera = requiredText(body.camera_id, 'Camera');
+    const updated = await env.DB.prepare(`
+        UPDATE rolls SET camera_id = ?
+        WHERE id = ? AND EXISTS (SELECT 1 FROM cameras WHERE id = ?)
+        RETURNING id
+    `).bind(camera, id, camera).first();
+    if (!updated) throw new AdminError(404, 'The roll or camera no longer exists.');
+    return adminJson({ id });
+});
+
+export const DELETE = adminApi(async ({ request }) => {
+    const body = await readAdminForm(request);
+    if (body.kind !== 'camera' && body.kind !== 'roll') throw new AdminError(400, 'Choose a camera or roll.');
+    const id = requiredText(body.id, body.kind === 'camera' ? 'Camera' : 'Roll');
+    if (body.kind === 'roll') {
+        const deleted = await env.DB.prepare('DELETE FROM rolls WHERE id = ? RETURNING id').bind(id).first();
+        if (!deleted) throw new AdminError(404, 'Roll not found.');
+    } else {
+        const deleted = await env.DB.prepare(`
+            DELETE FROM cameras WHERE id = ?
+            AND NOT EXISTS (SELECT 1 FROM rolls WHERE camera_id = cameras.id)
+            RETURNING id
+        `).bind(id).first();
+        if (!deleted) {
+            if (await env.DB.prepare('SELECT id FROM cameras WHERE id = ?').bind(id).first()) {
+                throw new AdminError(409, 'Reassign the rolls using this camera before deleting it.');
+            }
+            throw new AdminError(404, 'Camera not found.');
+        }
+    }
+    return adminJson({ id });
+});

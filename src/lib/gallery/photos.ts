@@ -14,6 +14,7 @@ export type PublicPhoto = {
     roll_name: string | null;
     camera: string | null;
     film_stock: string | null;
+    film_format: string | null;
     width: number;
     height: number;
     small_key: string;
@@ -32,7 +33,8 @@ const photoColumns = `photos.id, photos.visibility, photos.title, photos.descrip
         photos.roll_id, rolls.name AS roll_name, photos.width, photos.height,
         photos.small_key, photos.medium_key, photos.large_key, ${sortDate} AS sort_date,
         cameras.manufacturer || ' ' || cameras.model AS camera,
-        film_stocks.manufacturer || ' ' || film_stocks.name AS film_stock`;
+        film_stocks.manufacturer || ' ' || film_stocks.name AS film_stock,
+        film_stocks.format AS film_format`;
 const photoFrom = (friend: boolean) => `
     FROM photos
     LEFT JOIN rolls ON photos.roll_id = rolls.id
@@ -206,35 +208,24 @@ export function getPublicPalette(id: string, friend = false) {
     return env.DB.prepare(`
         SELECT colors.hex, colors.proportion FROM photo_colors AS colors
         JOIN photos ON photos.id = colors.photo_id
-        WHERE colors.photo_id = ? AND ${visiblePublished(friend)} ORDER BY colors.rank
+        WHERE colors.photo_id = ? AND ${visiblePublished(friend)}
+        ORDER BY colors.proportion ASC, colors.rank ASC
     `).bind(id).all<{hex: string; proportion: number}>();
 }
 
-export async function getPublicNeighbors(photo: PublicPhoto, sort: PhotoSort, fromRoll: boolean, filters: GalleryFilters = {}, friend = false) {
-    const roll = fromRoll ? photo.roll_id : null;
-    if (filters.color) {
-        const { sql, values } = colorMatches(filters.color, filters, friend, roll ?? undefined);
-        const result = await env.DB.prepare(`
-            ${sql}, ordered AS (
-                SELECT id, LAG(id) OVER rank AS previous, LEAD(id) OVER rank AS next
-                FROM qualified WINDOW rank AS (ORDER BY ${colorOrder})
-            ) SELECT previous, next FROM ordered WHERE id = ?
-        `).bind(...values, photo.id).first<{ previous: string | null; next: string | null }>();
-        return [result?.previous ? { id: result.previous } : null, result?.next ? { id: result.next } : null];
-    }
-    const match = photoFilters(filters);
+export async function getPublicNeighbors(photo: PublicPhoto, friend = false) {
+    if (!photo.roll_id) return [null, null];
     const neighbor = (later: boolean) => {
         const compare = later ? '>' : '<';
         const order = later ? 'ASC' : 'DESC';
         return env.DB.prepare(`
             SELECT id FROM photos WHERE ${visiblePublished(friend)}
             AND (${sortDate}, id) ${compare} (?, ?)
-            ${roll ? 'AND roll_id = ?' : ''}
-            ${match.sql}
+            AND roll_id = ?
             ORDER BY ${sortDate} ${order}, id ${order} LIMIT 1
-        `).bind(photo.sort_date, photo.id, ...(roll ? [roll] : []), ...match.values).first<{id: string}>();
+        `).bind(photo.sort_date, photo.id, photo.roll_id).first<{id: string}>();
     };
-    return Promise.all([neighbor(sort === 'newest'), neighbor(sort === 'oldest')]);
+    return Promise.all([neighbor(false), neighbor(true)]);
 }
 
 export async function isPublicVariant(id: string, key: string) {
