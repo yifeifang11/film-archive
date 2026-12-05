@@ -15,6 +15,9 @@ export const PATCH = adminApi(async ({ request, params }) => {
     const dateTaken = optionalDate(body.date_taken, 'Date taken');
     const frameNumber = body.frame_number === null ? null : integer(body.frame_number, 'Frame number', 0);
     const rollId = optionalText(body.roll_id, 'Roll ID', 120);
+    if ('roll_thumbnail' in body && typeof body.roll_thumbnail !== 'boolean') {
+        throw new AdminError(400, 'Choose whether to use this photo as a roll thumbnail.');
+    }
     if (rollId && !await env.DB.prepare('SELECT id FROM rolls WHERE id = ?').bind(rollId).first()) {
         throw new AdminError(400, 'The selected roll does not exist.');
     }
@@ -22,10 +25,12 @@ export const PATCH = adminApi(async ({ request, params }) => {
     const result = await env.DB.prepare(`
         UPDATE photos SET title = CASE WHEN ? THEN ? ELSE title END,
             description = ?, date_taken = ?, frame_number = ?, roll_id = ?,
+            roll_thumbnail = COALESCE(?, roll_thumbnail),
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND status IN ('draft', 'published')
             AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
-    `).bind('title' in body ? 1 : 0, title, description, dateTaken, frameNumber, rollId, params.id).run();
+    `).bind('title' in body ? 1 : 0, title, description, dateTaken, frameNumber, rollId,
+        typeof body.roll_thumbnail === 'boolean' ? Number(body.roll_thumbnail) : null, params.id).run();
 
     if (result.meta.changes !== 1) throw new AdminError(404, 'Editable photo not found.');
     return adminJson({ id: params.id });

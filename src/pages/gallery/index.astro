@@ -20,7 +20,8 @@ if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref('/gall
 ---
 
 <ArchiveLayout title="Gallery">
-    <h1 class="archive-title">Gallery</h1>
-    <GalleryFilters {filters} {options} {sort} />
-    <PhotoGrid {...gallery} {sort} {page} {filters} path="/gallery" />
+    <div class="search-gallery">
+        <GalleryFilters {filters} {options} {sort} />
+        <PhotoGrid {...gallery} {sort} {page} {filters} path="/gallery" />
+    </div>
 </ArchiveLayout>

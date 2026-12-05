@@ -9,6 +9,7 @@ export type AdminPhoto = {
     date_taken: string | null;
     frame_number: number | null;
     roll_id: string | null;
+    roll_thumbnail: 0 | 1;
     uploaded_at: string;
     storage_action: 'public' | 'private' | 'delete' | null;
 };

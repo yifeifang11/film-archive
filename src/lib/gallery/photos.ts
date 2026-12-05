@@ -158,6 +158,50 @@ export function findPublicRoll(id: string, friend = false) {
     `).bind(id).first<{name: string; camera: string; film_stock: string}>();
 }
 
+type RollThumbnail = Pick<PublicPhoto, 'id' | 'visibility' | 'width' | 'small_key' | 'medium_key' | 'large_key'>
+    & { roll_id: string };
+
+export async function listVisibleRolls(friend: boolean) {
+    const visibility = visiblePublished(friend);
+    const [rolls, thumbnails] = await Promise.all([env.DB.prepare(`
+        SELECT rolls.id, rolls.name,
+            CASE
+                WHEN lower(trim(cameras.model)) = lower(trim(cameras.manufacturer))
+                    OR instr(lower(trim(cameras.model)), lower(trim(cameras.manufacturer)) || ' ') = 1
+                THEN trim(cameras.model)
+                ELSE trim(cameras.manufacturer) || ' ' || trim(cameras.model)
+            END AS camera,
+            film_stocks.manufacturer || ' ' || film_stocks.name AS film_stock, film_stocks.format,
+            count(photos.id) AS exposures,
+            min(nullif(substr(photos.date_taken, 1, 10), '')) AS first_date,
+            max(nullif(substr(photos.date_taken, 1, 10), '')) AS last_date
+        FROM rolls
+        JOIN cameras ON rolls.camera_id = cameras.id
+        JOIN film_stocks ON rolls.film_stock_id = film_stocks.id
+        JOIN photos ON photos.roll_id = rolls.id AND ${visibility}
+        GROUP BY rolls.id, rolls.name, cameras.id, film_stocks.id
+        ORDER BY rolls.name COLLATE NOCASE, rolls.id
+    `).all<{
+        id: string; name: string; camera: string; film_stock: string; format: string;
+        exposures: number; first_date: string | null; last_date: string | null;
+    }>(), env.DB.prepare(`
+        SELECT id, roll_id, visibility, width, small_key, medium_key, large_key FROM photos
+        WHERE ${visibility} AND roll_id IS NOT NULL AND roll_thumbnail = 1
+        ORDER BY roll_id, frame_number, id
+    `).all<RollThumbnail>()]);
+    const stacks = new Map<string, RollThumbnail[]>();
+    for (const thumbnail of thumbnails.results) {
+        const stack = stacks.get(thumbnail.roll_id) ?? [];
+        stack.push(thumbnail);
+        stacks.set(thumbnail.roll_id, stack);
+    }
+    return rolls.results.map((roll) => {
+        const stack = stacks.get(roll.id) ?? [];
+        const top = Math.floor(Math.random() * stack.length);
+        return { ...roll, stack: [...stack.slice(top), ...stack.slice(0, top)] };
+    });
+}
+
 export function getPublicPalette(id: string, friend = false) {
     return env.DB.prepare(`
         SELECT colors.hex, colors.proportion FROM photo_colors AS colors

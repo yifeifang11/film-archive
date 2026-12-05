@@ -91,6 +91,10 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
                                     })}
                                 </select>
                             </div>
+                            <label className="checkbox-row">
+                                <input type="checkbox" name="roll_thumbnail" defaultChecked={photo.roll_thumbnail === 1} />
+                                Use as roll thumbnail
+                            </label>
                             <div className="actions">
                                 <button type="submit" value="save">Save changes</button>
                                 {(photo.visibility === 'public' || photo.status === 'published' || allowPrivatePublication) && (
@@ -258,6 +262,7 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
             await writeJson(path, 'PATCH', {
                 ...fields,
                 frame_number: fields.frame_number === '' ? null : Number(fields.frame_number),
+                roll_thumbnail: fields.roll_thumbnail === 'on',
             });
             if (action === 'publish' || action === 'unpublish') {
                 await writeJson(`${path}/publication`, 'POST', { action });
