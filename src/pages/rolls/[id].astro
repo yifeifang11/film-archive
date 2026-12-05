@@ -17,7 +17,7 @@ if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref(path, 
 ---
 
 <ArchiveLayout title={roll.name}>
-    <a class="back-link" href={galleryHref('/gallery', sort)}>← Gallery</a>
+    <a class="back-link" href="/rolls">← Rolls</a>
     <h1 class="archive-title">{roll.name}</h1>
     <p class="archive-note">{roll.camera} · {roll.film_stock}</p>
     <PhotoGrid {...gallery} {sort} {page} {path} fromRoll />

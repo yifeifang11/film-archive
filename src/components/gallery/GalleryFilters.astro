@@ -1,4 +1,5 @@
 ---
+import ColorPicker from './ColorPicker';
 import type { GalleryFilters } from '../../lib/gallery/filters';
 import { galleryHref } from '../../lib/gallery/links';
 import type { PhotoSort } from '../../lib/gallery/links';
@@ -21,7 +22,6 @@ const selects = [
 
 <form class="gallery-filters" action="/gallery" method="get" role="search" aria-label="Search and filter photos">
     {sort === 'oldest' && !color && <input type="hidden" name="sort" value={sort} />}
-    {color && <input type="hidden" name="color" value={color} />}
     <div class="filter-field search-field">
         <label for="gallery-search">Search descriptions</label>
         <input id="gallery-search" name="q" type="search" maxlength="160" value={filters.q ?? ''} />
@@ -42,6 +42,13 @@ const selects = [
     <div class="filter-field">
         <label for="gallery-end">Taken through</label>
         <input id="gallery-end" name="toDate" type="date" value={filters.toDate ?? ''} />
+    </div>
+    <div class="filter-field gallery-color-field">
+        <span class="color-field-label">Color</span>
+        <ColorPicker initialColor={color} client:only="react">
+            <input slot="fallback" aria-label="Color hex code" name="color" value={color ?? ''}
+                placeholder="#8A2432" pattern="#?[0-9A-Fa-f]{6}" />
+        </ColorPicker>
     </div>
     <div class="filter-actions">
         <button type="submit">Apply filters</button>

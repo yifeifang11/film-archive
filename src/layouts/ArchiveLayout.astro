@@ -1,6 +1,5 @@
 ---
 import '../styles/archive.css';
-import { friendAccessEnabled } from '../lib/friends/session';
 
 interface Props {
     title: string;
@@ -8,6 +7,7 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
+const path = Astro.url.pathname.replace(/\/$/, '');
 if (Astro.locals.friend) {
     Astro.response.headers.set('Cache-Control', 'private, no-store');
     Astro.response.headers.set('X-Robots-Tag', 'noindex');
@@ -20,20 +20,17 @@ if (Astro.locals.friend) {
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>{title} · Film Archive</title>
+        <title>{title} · 7 seconds</title>
         {description && <meta name="description" content={description} />}
     </head>
     <body>
         <a class="skip-link" href="#content">Skip to content</a>
         <header class="archive-header archive-width">
-            <a class="wordmark" href="/">Film Archive</a>
+            <a class="wordmark" href="/">7 seconds</a>
             <nav aria-label="Main navigation">
-                <a href="/gallery" aria-current={Astro.url.pathname.replace(/\/$/, '') === '/gallery' ? 'page' : undefined}>Gallery</a>
-                {Astro.locals.friend ? (
-                    <form action="/api/friends/logout" method="post">
-                        <button class="friend-logout" type="submit">Lock private photos</button>
-                    </form>
-                ) : friendAccessEnabled() && <a href="/friends">Friend access</a>}
+                <a href="/rolls" aria-current={path === '/rolls' ? 'page' : undefined}>rolls</a>
+                <a href="/gallery" aria-current={path === '/gallery' ? 'page' : undefined}>search</a>
+                <a href="/friends" aria-current={path === '/friends' ? 'page' : undefined}>private</a>
             </nav>
         </header>
         <main class="archive-width archive-main" id="content"><slot /></main>

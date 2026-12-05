@@ -7,7 +7,6 @@ export const prerender = false;
 const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' };
 for (const [name, value] of Object.entries(headers)) Astro.response.headers.set(name, value);
 if (!friendAccessEnabled()) return new Response('Not found.', { status: 404, headers });
-if (Astro.locals.friend) return new Response(null, { status: 303, headers: { ...headers, Location: '/gallery' } });
 
 const error = Astro.url.searchParams.get('error');
 const message = error === 'password' ? 'That password didn’t match.'
@@ -16,12 +15,17 @@ const message = error === 'password' ? 'That password didn’t match.'
 
 <ArchiveLayout title="Friend access">
     <h1 class="archive-title">Friend access</h1>
-    <form class="friend-form" action="/api/friends/login" method="post">
+    {Astro.locals.friend ? (
+        <form class="friend-form" action="/api/friends/logout" method="post">
+            <a href="/gallery">View the unlocked gallery</a>
+            <button class="friend-button" type="submit">Lock private photos</button>
+        </form>
+    ) : <form class="friend-form" action="/api/friends/login" method="post">
         {message && <p role="alert">{message}</p>}
         <div class="filter-field">
             <label for="friend-password">Shared password</label>
             <input id="friend-password" name="password" type="password" autocomplete="current-password" required maxlength="256" />
         </div>
         <button class="friend-button" type="submit">Unlock photos</button>
-    </form>
+    </form>}
 </ArchiveLayout>

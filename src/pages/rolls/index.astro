@@ -1,0 +1,55 @@
+---
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import { isPublicWorker, listVisibleRolls } from '../../lib/gallery/photos';
+import { responsivePhoto } from '../../lib/gallery/images';
+
+export const prerender = false;
+
+const headers = { 'Cache-Control': 'no-store' };
+if (!isPublicWorker()) return new Response('Not found.', { status: 404, headers });
+Astro.response.headers.set('Cache-Control', headers['Cache-Control']);
+const rolls = await listVisibleRolls(Astro.locals.friend);
+const dateFormat = new Intl.DateTimeFormat('en-US', {
+    month: '2-digit', day: '2-digit', year: 'numeric', timeZone: 'UTC',
+});
+
+function captureRange(first: string | null, last: string | null) {
+    if (!first || !last) return 'Date unknown';
+    const start = new Date(first + 'T00:00:00Z');
+    const end = new Date(last + 'T00:00:00Z');
+    if (!Number.isFinite(+start) || !Number.isFinite(+end) || end < start) return 'Date unknown';
+    const startLabel = dateFormat.format(start);
+    return first === last ? startLabel : `${startLabel} – ${dateFormat.format(end)}`;
+}
+---
+
+<ArchiveLayout title="Rolls">
+    {rolls.length ? (
+        <ul class="roll-index">
+            {rolls.map((roll) => (
+                <li>
+                    <a class="roll-card" href={`/rolls/${encodeURIComponent(roll.id)}`}>
+                        <div class="roll-stack" data-roll-stack>
+                            {roll.stack.length ? roll.stack.map((photo) => (
+                                <img {...responsivePhoto(photo, false)}
+                                    sizes="(min-width: 92rem) 430px, (min-width: 64rem) 30vw, (min-width: 48rem) 44vw, 90vw"
+                                    loading="lazy" decoding="async" alt="" />
+                            )) : <span class="roll-stack-placeholder">No thumbnails yet</span>}
+                        </div>
+                        <h2>{roll.name.toLowerCase()}</h2>
+                        <p>{roll.format} {roll.film_stock} | shot on {roll.camera} | {roll.exposures} {roll.exposures === 1 ? 'exposure' : 'exposures'} | {captureRange(roll.first_date, roll.last_date)}</p>
+                    </a>
+                </li>
+            ))}
+        </ul>
+    ) : <p class="archive-empty">No rolls to show yet.</p>}
+</ArchiveLayout>
+
+<script>
+    import { startRollShuffle } from '../../lib/gallery/roll-shuffle';
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    for (const stack of document.querySelectorAll<HTMLElement>('[data-roll-stack]')) {
+        startRollShuffle(stack, reducedMotion);
+    }
+</script>

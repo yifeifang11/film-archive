@@ -1,12 +1,9 @@
+@import './theme.css';
+
 :root {
-    color-scheme: light;
-    font-family: system-ui, sans-serif;
-    color: #232621;
-    background: #f4f3ee;
     --paper: #fdfdf9;
     --line: #dadbd2;
     --muted: #575d52;
-    --green: #244638;
 }
 
 * { box-sizing: border-box; }
@@ -21,10 +18,10 @@ button, input, textarea, select { font: inherit; }
     align-items: baseline;
     gap: 0.5rem 1rem;
     margin: 0;
-    font: 400 clamp(2rem, 5vw, 3.25rem)/1.05 Georgia, serif;
-    letter-spacing: -0.04em;
+    font: 400 clamp(2rem, 5vw, 3.25rem)/1.05 var(--font-display);
+    letter-spacing: normal;
 }
-.admin-heading span { font: 650 0.875rem system-ui, sans-serif; letter-spacing: 0.04em; color: var(--muted); }
+.admin-heading span { font: 650 0.875rem var(--font-body); letter-spacing: 0.04em; color: var(--muted); }
 .feedback { padding-block: 0.65rem; }
 .feedback p { margin: 0; padding: 0.65rem 0.85rem; background: #e5eee5; border-radius: 0.35rem; }
 .feedback [role="alert"] { color: #7b261f; background: #f6e6e2; }
@@ -49,7 +46,7 @@ button, input, textarea, select { font: inherit; }
     text-align: left;
     overflow-wrap: anywhere;
 }
-.photo-list button[aria-pressed="true"] { color: #172d24; background: #e5eee5; border-color: #567663; }
+.photo-list button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 22%, var(--paper)); border-color: var(--ink); }
 .photo-list img { width: 3.4rem; height: 2.65rem; flex: none; object-fit: contain; background: #e8e8df; border-radius: 0.2rem; }
 .photo-list small { display: block; margin-top: 0.25rem; text-transform: capitalize; color: var(--muted); font-weight: 400; }
 .pagination { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem; align-items: center; margin-top: 1rem; font-size: 0.8rem; }
@@ -57,7 +54,7 @@ button, input, textarea, select { font: inherit; }
 .photo-preview { background: #252823; display: grid; place-items: center; min-height: 12rem; padding: clamp(0.75rem, 3vw, 2rem); }
 .photo-preview img { display: block; width: auto; max-width: 100%; max-height: 30rem; object-fit: contain; color: #fff; }
 .editor-body { padding: clamp(1rem, 3vw, 1.75rem); }
-.editor-body h2 { font: 400 1.85rem/1.2 Georgia, serif; margin: 0; overflow-wrap: anywhere; }
+.editor-body h2 { font: 400 1.85rem/1.2 var(--font-display); margin: 0; overflow-wrap: anywhere; }
 .photo-details { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: 0.85rem; color: var(--muted); margin: 0.6rem 0 1rem; }
 .label { background: #eceee7; padding: 0.18rem 0.55rem; border-radius: 1rem; text-transform: capitalize; }
 
@@ -75,10 +72,10 @@ button, input, textarea, select { font: inherit; }
 .admin input, .admin select, .admin textarea { width: 100%; min-width: 0; font-weight: 400; }
 .admin textarea { resize: vertical; }
 .admin button { cursor: pointer; font-weight: 620; }
-.admin button:hover:not(:disabled) { border-color: var(--green); }
-.admin button.primary { background: var(--green); color: #fff; border-color: var(--green); }
+.admin button:hover:not(:disabled) { border-color: var(--ink); }
+.admin button.primary { background: var(--accent); color: var(--ink); border-color: var(--ink); }
 .admin button:disabled { cursor: default; opacity: 0.65; }
-.admin :focus-visible { outline: 2px solid #346d51; outline-offset: 2px; }
+.admin :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .form-row, .catalog-forms { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .hint, .empty { color: var(--muted); font-size: 0.875rem; margin: 0; }
@@ -91,7 +88,7 @@ button, input, textarea, select { font: inherit; }
 .catalog button { justify-self: start; }
 .bulk-selection { margin-top: 0.7rem; }
 .photo-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.4rem; }
-.admin input[type="checkbox"] { width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; accent-color: var(--green); }
+.admin input[type="checkbox"] { width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; accent-color: var(--accent); }
 .admin .checkbox-row { display: flex; gap: 0.5rem; align-items: center; }
 .metadata-form legend { font-weight: 650; padding: 0; margin-block: 0.65rem; }
 .admin-action-group { border-top: 1px solid var(--line); margin-top: 1rem; padding-top: 0.8rem; }

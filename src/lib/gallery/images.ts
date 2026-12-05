@@ -2,7 +2,9 @@ import { env } from 'cloudflare:workers';
 import { photoVariants } from '../photo-variants';
 import type { PublicPhoto } from './photos';
 
-function imageUrl(photo: PublicPhoto, key: string) {
+type PhotoImage = Pick<PublicPhoto, 'id' | 'visibility' | 'width' | 'small_key' | 'medium_key' | 'large_key'>;
+
+function imageUrl(photo: PhotoImage, key: string) {
     const path = key.split('/').map(encodeURIComponent).join('/');
     if (photo.visibility === 'private') return `/private-media/${encodeURIComponent(photo.id)}/${path}`;
     const configured = env.PUBLIC_PHOTOS_BASE_URL?.trim();
@@ -15,7 +17,7 @@ function imageUrl(photo: PublicPhoto, key: string) {
     return `/media/${encodeURIComponent(photo.id)}/${path}`;
 }
 
-export function responsivePhoto(photo: PublicPhoto, detail: boolean) {
+export function responsivePhoto(photo: PhotoImage, detail: boolean) {
     const candidates = new Map<number, string>();
     for (const { size, width } of photoVariants) {
         if (size === 'large' && !detail) continue;

@@ -16,7 +16,7 @@ export const GET = adminApi(async ({ url }) => {
 
     const { results } = await env.DB.prepare(`
         SELECT id, visibility, coalesce(prior_status, photos.status) AS status,
-            title, description, date_taken, frame_number, roll_id, uploaded_at, target AS storage_action
+            title, description, date_taken, frame_number, roll_id, roll_thumbnail, uploaded_at, target AS storage_action
         FROM photos LEFT JOIN photo_storage_operations ON photo_id = photos.id
         WHERE coalesce(prior_status, photos.status) = ?
         ORDER BY uploaded_at DESC, id DESC LIMIT ? OFFSET ?

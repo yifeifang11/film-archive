@@ -1,0 +1,14 @@
+@import url('https://fonts.googleapis.com/css2?family=LXGW+WenKai+Mono+TC:wght@400;700&family=Reenie+Beanie&display=swap');
+
+:root {
+    color-scheme: light;
+    --background: #F7F5F0;
+    --ink: #292724;
+    --accent: #F5C518;
+    --font-body: 'LXGW WenKai Mono TC', ui-monospace, monospace;
+    --font-display: 'Reenie Beanie', 'LXGW WenKai Mono TC', cursive;
+    accent-color: var(--accent);
+    background: var(--background);
+    color: var(--ink);
+    font-family: var(--font-body);
+}

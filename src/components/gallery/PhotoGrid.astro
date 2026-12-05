@@ -17,6 +17,9 @@ interface Props {
 }
 
 const { photos, sort, page, hasNext, path, fromRoll = false, filters = {} } = Astro.props;
+const sizes = fromRoll
+    ? '(min-width: 92rem) 694px, (min-width: 48rem) 47vw, 96vw'
+    : '(min-width: 92rem) 456px, (min-width: 64rem) 31vw, (min-width: 48rem) 47vw, 96vw';
 ---
 
 {!filters.color && <nav class="sort-links" aria-label="Sort photographs">
@@ -35,16 +38,12 @@ const { photos, sort, page, hasNext, path, fromRoll = false, filters = {} } = As
                             {...image}
                             width={photo.width}
                             height={photo.height}
-                            sizes="(min-width: 80rem) 585px, (min-width: 48rem) 44vw, 92vw"
+                            {sizes}
                             loading={index < 2 ? 'eager' : 'lazy'}
                             fetchpriority={index === 0 ? 'high' : undefined}
                             decoding="async"
-                            alt={photo.description || ''}
+                            alt={photo.description || photoLabel(photo)}
                         />
-                        <span class="photo-caption">
-                            <strong>{photoLabel(photo)}</strong>
-                            <span>{[!fromRoll && photo.roll_name, photo.film_stock].filter(Boolean).join(' · ')}</span>
-                        </span>
                     </a>
                 </li>
             );
