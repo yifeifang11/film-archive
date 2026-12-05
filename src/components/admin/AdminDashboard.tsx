@@ -26,7 +26,7 @@ async function jsonRequest<T>(url: string, options?: RequestInit): Promise<T> {
     return body as T;
 }
 
-function writeJson(url: string, method: 'POST' | 'PATCH', body: unknown) {
+function writeJson(url: string, method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
     return jsonRequest(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
@@ -134,11 +134,19 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
     );
 }
 
-function CatalogEditor({ catalog, busy, onCreate }: {
+type CatalogAction = 'reassign' | 'delete-roll' | 'delete-camera';
+
+function CatalogEditor({ catalog, busy, onCreate, onManage }: {
     catalog: Catalog;
     busy: boolean;
     onCreate: (kind: 'camera' | 'film' | 'roll', event: FormEvent<HTMLFormElement>) => void;
+    onManage: (action: CatalogAction, event: FormEvent<HTMLFormElement>) => void;
 }) {
+    const cameraNames = new Map(catalog.cameras.map((camera) => [camera.id, `${camera.manufacturer} ${camera.model}`]));
+    const rollOptions = catalog.rolls.map((roll) => (
+        <option key={roll.id} value={roll.id}>{roll.name} · {cameraNames.get(roll.camera_id)}</option>
+    ));
+    const cameraOptions = Array.from(cameraNames, ([id, name]) => <option key={id} value={id}>{name}</option>);
     return (
         <details className="catalog">
             <summary>Cameras, film stocks, and rolls</summary>
@@ -184,6 +192,44 @@ function CatalogEditor({ catalog, busy, onCreate }: {
                         </div>
                         <button disabled={!catalog.cameras.length || !catalog.filmStocks.length}>Add roll</button>
                         {(!catalog.cameras.length || !catalog.filmStocks.length) && <p className="hint">Add a camera and film stock first.</p>}
+                    </fieldset>
+                </form>
+            </div>
+            <div className="catalog-forms">
+                <form onSubmit={(event) => onManage('reassign', event)}>
+                    <fieldset disabled={busy || !catalog.rolls.length || catalog.cameras.length < 2}>
+                        <legend>Change a roll’s camera</legend>
+                        <label>Roll<select name="id" defaultValue="" required>
+                            <option value="" disabled>Select a roll</option>
+                            {rollOptions}
+                        </select></label>
+                        <label>New camera<select name="camera_id" defaultValue="" required>
+                            <option value="" disabled>Select a camera</option>
+                            {cameraOptions}
+                        </select></label>
+                        <button>Reassign camera</button>
+                    </fieldset>
+                </form>
+                <form onSubmit={(event) => onManage('delete-roll', event)}>
+                    <fieldset disabled={busy || !catalog.rolls.length}>
+                        <legend>Delete roll</legend>
+                        <label>Roll<select name="id" defaultValue="" required>
+                            <option value="" disabled>Select a roll</option>
+                            {rollOptions}
+                        </select></label>
+                        <p className="hint">Photos from this roll will become unassigned.</p>
+                        <button>Delete roll</button>
+                    </fieldset>
+                </form>
+                <form onSubmit={(event) => onManage('delete-camera', event)}>
+                    <fieldset disabled={busy || !catalog.cameras.length}>
+                        <legend>Delete camera</legend>
+                        <label>Camera<select name="id" defaultValue="" required>
+                            <option value="" disabled>Select a camera</option>
+                            {cameraOptions}
+                        </select></label>
+                        <p className="hint">Reassign any rolls using the camera before deleting it.</p>
+                        <button>Delete camera</button>
                     </fieldset>
                 </form>
             </div>
@@ -352,6 +398,29 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
         }, { camera: 'Camera added.', film: 'Film stock added.', roll: 'Roll added.' }[kind]);
     }
 
+    function manageCatalogItem(action: CatalogAction, event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        const kind = action === 'delete-camera' ? 'camera' : 'roll';
+        const reassign = action === 'reassign';
+        if (!reassign) {
+            const entry = form.querySelector<HTMLSelectElement>('select[name="id"]')?.selectedOptions[0]?.text;
+            const message = kind === 'roll'
+                ? `Delete "${entry}"? Its photos will become unassigned.`
+                : `Delete "${entry}"?`;
+            if (!window.confirm(message)) return;
+        }
+        void mutate(async () => {
+            await writeJson('/api/admin/catalog', reassign ? 'PATCH' : 'DELETE', {
+                kind, id: fields.get('id'), ...(reassign && { camera_id: fields.get('camera_id') }),
+            });
+            form.reset();
+            setCatalogRevision((value) => value + 1);
+            if (action === 'delete-roll') setRevision((value) => value + 1);
+        }, { reassign: 'Roll camera updated.', 'delete-roll': 'Roll deleted.', 'delete-camera': 'Camera deleted.' }[action]);
+    }
+
     return (
         <>
             <div className="feedback" aria-live="polite">
@@ -405,10 +474,10 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
                 {bulkPhotos.length > 0 ? (
                     <BulkEditor count={bulkPhotos.length} catalog={catalog} busy={busy || !catalogReady}
                         apply={applyBulkMetadata} publish={applyBulkPublication} createRoll={createBulkRoll} />
-                ) : selected && <PhotoEditor key={`${selected.id}:${catalogReady}`} photo={selected} catalog={catalog}
+                ) : selected && <PhotoEditor key={`${selected.id}:${selected.roll_id}:${catalogReady}`} photo={selected} catalog={catalog}
                     busy={busy || !catalogReady} onSave={savePhoto} onStorage={storageAction} allowPrivatePublication={allowPrivatePublication} />}
             </div>
-            <CatalogEditor catalog={catalog} busy={busy} onCreate={createCatalogItem} />
+            <CatalogEditor catalog={catalog} busy={busy} onCreate={createCatalogItem} onManage={manageCatalogItem} />
         </>
     );
 }

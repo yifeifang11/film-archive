@@ -18,7 +18,7 @@ const fromRoll = Boolean(rollPath && Astro.url.searchParams.get('from') === 'rol
 const filters = fromRoll ? {} : getGalleryFilters(Astro.url.searchParams);
 const [{ results: palette }, [previous, next]] = await Promise.all([
     getPublicPalette(photo.id, Astro.locals.friend),
-    getPublicNeighbors(photo, sort, fromRoll, filters, Astro.locals.friend),
+    getPublicNeighbors(photo, Astro.locals.friend),
 ]);
 const title = photoLabel(photo);
 const image = responsivePhoto(photo, true);
@@ -48,35 +48,32 @@ function formatCoverage(proportion: number) {
                 fetchpriority="high"
             />
         </div>
-        <div class="detail-notes">
-            <h1>{title}</h1>
+        {(photo.description || palette.length > 0) && <div class="detail-caption">
             {photo.description && <p class="photo-description">{photo.description}</p>}
-            <dl class="photo-metadata">
-                {formattedDate && <div><dt>Taken</dt><dd><time datetime={photo.date_taken ?? undefined}>{formattedDate}</time></dd></div>}
-                {photo.camera && <div><dt>Camera</dt><dd>{photo.camera}</dd></div>}
-                {photo.film_stock && <div><dt>Film stock</dt><dd>{photo.film_stock}</dd></div>}
-                {rollPath && <div><dt>Roll</dt><dd><a href={galleryHref(rollPath, sort)}>{photo.roll_name}</a></dd></div>}
-                {photo.frame_number !== null && <div><dt>Frame</dt><dd>{photo.frame_number}</dd></div>}
-            </dl>
             {palette.length > 0 && (
-                <section class="photo-palette" aria-label="Dominant colors">
-                    <h2>Dominant colors</h2>
-                    <ul>
-                        {palette.map(({ hex, proportion }) => (
-                            <li>
+                <ul class="photo-palette" aria-label="Dominant colors">
+                    {palette.map(({ hex, proportion }) => {
+                        const label = `${hex.toUpperCase()} · ${formatCoverage(proportion)}`;
+                        return (
+                            <li style={`--swatch: ${hex}; --weight: ${Math.max(1, 100 * Math.sqrt(proportion))}`}>
                                 <a class="palette-link"
                                     href={galleryHref('/gallery', 'newest', 1, { color: hex.slice(1).toLowerCase() })}
-                                    aria-label={`Find photos with colors similar to ${hex.toUpperCase()} · ${formatCoverage(proportion)}`}
-                                >
-                                    <span class="swatch" aria-hidden="true" style={`--swatch: ${hex}`}></span>
-                                    <span>{hex.toUpperCase()} · {formatCoverage(proportion)}</span>
-                                </a>
+                                    aria-label={`Find photos with colors similar to ${label}`}
+                                    title={label}
+                                ></a>
                             </li>
-                        ))}
-                    </ul>
-                </section>
+                        );
+                    })}
+                </ul>
             )}
-        </div>
+        </div>}
+        <dl class="photo-metadata">
+            <div><dt>Film stock:</dt><dd>{photo.film_stock ?? '—'}</dd></div>
+            <div><dt>Format:</dt><dd>{photo.film_format ?? '—'}</dd></div>
+            <div><dt>Camera:</dt><dd>{photo.camera ?? '—'}</dd></div>
+            <div><dt>Roll:</dt><dd>{rollPath ? <a href={galleryHref(rollPath, sort)}>{photo.roll_name}</a> : '—'}</dd></div>
+            <div><dt>Taken:</dt><dd>{formattedDate ? <time datetime={photo.date_taken ?? undefined}>{formattedDate}</time> : '—'}</dd></div>
+        </dl>
     </article>
     {(previous || next) && <nav class="photo-neighbors" aria-label="Photograph navigation">
         {previous && <a href={photoHref(previous.id, sort, fromRoll, filters, page)} rel="prev">← Previous photo</a>}

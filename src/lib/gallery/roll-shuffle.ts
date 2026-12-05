@@ -1,5 +1,5 @@
 const hoverDelay = 1000;
-const shuffleDuration = 740;
+const shuffleDuration = 460;
 const cyclePause = 760;
 const handoff = 0.52;
 const naturalEase = 'cubic-bezier(0.45, 0, 0.24, 1)';

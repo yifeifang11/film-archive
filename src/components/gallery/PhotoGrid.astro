@@ -18,7 +18,7 @@ interface Props {
 
 const { photos, sort, page, hasNext, path, fromRoll = false, filters = {} } = Astro.props;
 const sizes = fromRoll
-    ? '(min-width: 92rem) 694px, (min-width: 48rem) 47vw, 96vw'
+    ? '(min-width: 92rem) 340px, (min-width: 64rem) 24vw, (min-width: 48rem) 47vw, 96vw'
     : '(min-width: 92rem) 456px, (min-width: 64rem) 31vw, (min-width: 48rem) 47vw, 96vw';
 ---
 
@@ -28,7 +28,7 @@ const sizes = fromRoll
 </nav>}
 
 {photos.length ? (
-    <ul class="photo-grid">
+    <ul class:list={['photo-grid', { 'roll-photo-grid': fromRoll }]}>
         {photos.map((photo, index) => {
             const image = responsivePhoto(photo, false);
             return (
