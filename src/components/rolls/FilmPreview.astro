@@ -1,0 +1,33 @@
+---
+import type { CanisterAsset } from '../../lib/gallery/canister-assets';
+
+interface Props {
+    name: string;
+    href: string;
+    asset: CanisterAsset;
+    frames: { href: string; src: string; label: string }[];
+}
+
+const { name, href, asset, frames } = Astro.props;
+---
+
+<section class="film-preview" aria-label={`Preview of ${name}`} data-film-preview>
+    <nav class="film-actions" aria-label="Roll preview controls">
+        <a href={href} data-film-gallery>Open {name.toLowerCase()} →</a>
+        <button type="button" data-film-close>Close</button>
+    </nav>
+    <div class="film-reveal">
+        <div class="film-strip" data-film-strip style={asset.filmColor ? `--film-color: ${asset.filmColor}` : undefined}>
+            <div class="film-art" aria-hidden="true"></div>
+            <ol class="film-frames">
+                {frames.map((frame) => (
+                    <li>
+                        <a href={frame.href} aria-label={frame.label}>
+                            <img src={frame.src} alt="" decoding="async" />
+                        </a>
+                    </li>
+                ))}
+            </ol>
+        </div>
+    </div>
+</section>

@@ -1,5 +1,7 @@
 ---
 import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import CanisterArchive from '../../components/rolls/CanisterArchive.astro';
+import '../../styles/canisters.css';
 import { isPublicWorker, listVisibleRolls } from '../../lib/gallery/photos';
 import { responsivePhoto } from '../../lib/gallery/images';
 
@@ -8,7 +10,8 @@ export const prerender = false;
 const headers = { 'Cache-Control': 'no-store' };
 if (!isPublicWorker()) return new Response('Not found.', { status: 404, headers });
 Astro.response.headers.set('Cache-Control', headers['Cache-Control']);
-const rolls = await listVisibleRolls(Astro.locals.friend);
+const canisters = Astro.url.searchParams.get('view') === 'canisters';
+const rolls = await listVisibleRolls(Astro.locals.friend, canisters);
 const dateFormat = new Intl.DateTimeFormat('en-US', {
     month: '2-digit', day: '2-digit', year: 'numeric', timeZone: 'UTC',
 });
@@ -24,7 +27,17 @@ function captureRange(first: string | null, last: string | null) {
 ---
 
 <ArchiveLayout title="Rolls">
-    {rolls.length ? (
+    <nav class="roll-views" aria-label="Roll views">
+        <a href="/rolls" aria-current={!canisters ? 'page' : undefined}>
+            <img src="/icons/gallery.png" width="26" height="26" alt="" />
+            gallery
+        </a>
+        <a href="/rolls?view=canisters" aria-current={canisters ? 'page' : undefined}>
+            <img src="/icons/canister.png" width="26" height="26" alt="" />
+            canister
+        </a>
+    </nav>
+    {rolls.length ? canisters ? <CanisterArchive {rolls} /> : (
         <ul class="roll-index">
             {rolls.map((roll) => (
                 <li>

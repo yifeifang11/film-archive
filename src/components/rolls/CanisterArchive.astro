@@ -1,0 +1,45 @@
+---
+import FilmPreview from './FilmPreview.astro';
+import { canisterForStock, genericCanister } from '../../lib/gallery/canister-assets';
+import { responsivePhoto } from '../../lib/gallery/images';
+import { photoHref } from '../../lib/gallery/links';
+import type { listVisibleRolls } from '../../lib/gallery/photos';
+
+interface Props {
+    rolls: Awaited<ReturnType<typeof listVisibleRolls>>;
+}
+
+const { rolls } = Astro.props;
+---
+
+<div class="canister-scene" data-canister-scene data-fallback={JSON.stringify(genericCanister)}>
+    <div class="canister-stage" data-canister-stage>
+        {rolls.map((roll) => {
+            const asset = canisterForStock(roll.film_stock_id, roll.film_manufacturer, roll.film_name, roll.film_iso, roll.format);
+            const href = `/rolls/${encodeURIComponent(roll.id)}`;
+            const frames = roll.stack.map((photo, index) => ({
+                href: photoHref(photo.id, 'oldest', true),
+                src: responsivePhoto(photo, false).src,
+                label: `Open photograph ${index + 1} from ${roll.name}`,
+            }));
+            return (
+                <a class="canister" href={href} data-canister={JSON.stringify(asset)}
+                    aria-label={`${roll.name} · ${roll.film_stock}`} title={roll.name}>
+                    <img src={asset.image} width={asset.width} height={asset.height} alt="" draggable="false" />
+                </a>
+                <template data-film-template><FilmPreview name={roll.name} {href} {asset} {frames} /></template>
+            );
+        })}
+    </div>
+</div>
+
+<script>
+    import { mountCanisterArchive } from '../../lib/gallery/canister-archive';
+
+    for (const scene of document.querySelectorAll<HTMLElement>('[data-canister-scene]')) {
+        const dispose = mountCanisterArchive(scene);
+        window.addEventListener('pagehide', (event) => {
+            if (!event.persisted) dispose();
+        });
+    }
+</script>

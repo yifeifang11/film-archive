@@ -20,6 +20,7 @@
     "@types/react-dom": "^19.3.0",
     "astro": "^7.4.13",
     "jose": "^6.2.19",
+    "matter-js": "^0.20.0",
     "react": "^19.3.1",
     "react-aria-components": "^1.23.0",
     "react-dom": "^19.3.1",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1181.0",
+    "@types/matter-js": "^0.20.2",
     "extract-colors": "^4.2.1",
     "sharp": "^0.35.6"
   }
