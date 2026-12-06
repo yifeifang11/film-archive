@@ -163,10 +163,11 @@ export function findPublicRoll(id: string, friend = false) {
 type RollThumbnail = Pick<PublicPhoto, 'id' | 'visibility' | 'width' | 'small_key' | 'medium_key' | 'large_key'>
     & { roll_id: string };
 
-export async function listVisibleRolls(friend: boolean) {
+export async function listVisibleRolls(friend: boolean, preview = false) {
     const visibility = visiblePublished(friend);
     const [rolls, thumbnails] = await Promise.all([env.DB.prepare(`
-        SELECT rolls.id, rolls.name,
+        SELECT rolls.id, rolls.name, rolls.film_stock_id, film_stocks.manufacturer AS film_manufacturer,
+            film_stocks.name AS film_name, film_stocks.iso AS film_iso,
             CASE
                 WHEN lower(trim(cameras.model)) = lower(trim(cameras.manufacturer))
                     OR instr(lower(trim(cameras.model)), lower(trim(cameras.manufacturer)) || ' ') = 1
@@ -185,8 +186,15 @@ export async function listVisibleRolls(friend: boolean) {
         ORDER BY rolls.name COLLATE NOCASE, rolls.id
     `).all<{
         id: string; name: string; camera: string; film_stock: string; format: string;
+        film_stock_id: string; film_manufacturer: string; film_name: string; film_iso: number;
         exposures: number; first_date: string | null; last_date: string | null;
-    }>(), env.DB.prepare(`
+    }>(), env.DB.prepare(preview ? `
+        SELECT id, roll_id, visibility, width, small_key, medium_key, large_key FROM (
+            SELECT id, roll_id, visibility, width, small_key, medium_key, large_key,
+                row_number() OVER (PARTITION BY roll_id ORDER BY ${sortDate} ASC, id ASC) AS position
+            FROM photos WHERE ${visibility} AND roll_id IS NOT NULL
+        ) WHERE position <= 5 ORDER BY roll_id, position
+    ` : `
         SELECT id, roll_id, visibility, width, small_key, medium_key, large_key FROM photos
         WHERE ${visibility} AND roll_id IS NOT NULL AND roll_thumbnail = 1
         ORDER BY roll_id, frame_number, id
@@ -199,7 +207,7 @@ export async function listVisibleRolls(friend: boolean) {
     }
     return rolls.results.map((roll) => {
         const stack = stacks.get(roll.id) ?? [];
-        const top = Math.floor(Math.random() * stack.length);
+        const top = preview ? 0 : Math.floor(Math.random() * stack.length);
         return { ...roll, stack: [...stack.slice(top), ...stack.slice(0, top)] };
     });
 }

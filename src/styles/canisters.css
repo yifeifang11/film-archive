@@ -1,0 +1,150 @@
+.roll-views {
+    position: fixed;
+    inset-inline-end: max(2%, calc((100% - 88rem) / 2));
+    inset-block-end: calc(3.1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 6;
+    display: flex;
+    gap: 0.4rem;
+}
+.roll-views a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-height: 2.5rem;
+    padding: 0.45rem 0.6rem;
+    border-radius: 0.25rem;
+    color: var(--ink);
+    font: 1.5rem/1 var(--font-display);
+    text-decoration: none;
+}
+.roll-views a[aria-current] { background: var(--accent); }
+.roll-views a:hover { text-decoration: underline; }
+.roll-views img { width: 1.3rem; height: 1.3rem; }
+.archive-main:has(.roll-views) { padding-block-end: max(3.25rem, env(safe-area-inset-bottom, 0px)); }
+body:has(.canister-scene) { min-height: 100dvh; }
+.archive-main:has(.canister-scene) {
+    display: flex;
+    flex-direction: column;
+    padding-block-start: 0.5rem;
+}
+.canister-scene { display: grid; flex: 1; min-width: 0; }
+.canister-stage {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    align-content: flex-end;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 1rem;
+    min-height: min(17rem, 50svh);
+    padding: 1.25rem 0.5rem;
+}
+.canister {
+    display: block;
+    position: relative;
+    width: max-content;
+    border-radius: 0.2rem;
+    -webkit-user-drag: none;
+    user-select: none;
+}
+.canister img { display: block; width: auto; height: 8.5rem; pointer-events: none; }
+.canister-stage[data-loading] .canister { visibility: hidden; }
+.canister:focus-visible { outline-offset: 0.15rem; }
+.canister-stage[data-physics] { display: block; padding: 0; overflow: hidden; overflow: clip; }
+.canister-stage[data-physics] .canister {
+    position: absolute;
+    top: 0;
+    left: 0;
+    cursor: grab;
+    touch-action: none;
+    transform-origin: 0 0;
+    will-change: transform;
+    z-index: 1;
+}
+.canister-stage[data-physics] .canister img { width: 100%; height: 100%; }
+.canister-stage[data-physics] .canister[data-dragging] { cursor: grabbing; z-index: 2; }
+.canister-stage[data-physics] .canister[aria-expanded="true"] { cursor: pointer; z-index: 4; }
+.canister-stage[data-physics] .canister[data-spawning] { visibility: hidden; }
+.canister-stage[data-physics] .canister:focus-visible { z-index: 5; outline-offset: -3px; }
+
+.film-preview {
+    --film-color: #493d35;
+    --frame-width: calc(var(--film-height) * 0.98);
+    --tip-width: calc(var(--film-height) * 1.08);
+    --film-inset: calc(var(--film-height) * 0.08);
+    z-index: 3;
+    min-width: 0;
+}
+.canister-stage[data-physics] .film-preview { position: absolute; top: 0; left: 0; width: var(--film-width); }
+.film-reveal { overflow: hidden; }
+.film-strip { position: relative; height: var(--film-height); }
+.film-art {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+.film-art::before,
+.film-art::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    background: var(--film-color);
+    mask: url('/film/negative.svg') left center / auto 100% no-repeat;
+}
+.film-art::before { left: 0; right: var(--tip-width); }
+.film-art::after {
+    left: auto;
+    right: 0;
+    width: var(--tip-width);
+    mask-position: right center;
+}
+.film-frames {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: 100%;
+    margin: 0;
+    padding: 0 0 0 var(--film-inset);
+    list-style: none;
+}
+.film-frames li { flex: 0 0 var(--frame-width); min-width: 0; }
+.film-frames li[hidden] { display: none; }
+.film-frames a {
+    display: block;
+    height: calc(var(--film-height) * 0.72);
+    margin-inline-end: calc(var(--film-height) * 0.025);
+    background: var(--ink);
+}
+.film-frames img { width: 100%; height: 100%; object-fit: cover; }
+.film-actions {
+    display: flex;
+    justify-content: center;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0 0 0.55rem;
+    font: 2.1rem/1 var(--font-display);
+}
+.canister-stage[data-physics] .film-actions {
+    position: absolute;
+    top: var(--film-actions-y);
+    left: var(--film-actions-x);
+    width: max-content;
+    max-width: calc(96vw - 1rem);
+    margin: 0;
+    transform: translate(-50%, calc(-100% - 0.55rem));
+}
+.film-actions button {
+    appearance: none;
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.24em;
+    cursor: pointer;
+}
+.film-actions button:hover { text-decoration-color: var(--accent); }
+.canister-stage[data-physics] .film-preview:not([data-open]) .film-actions { visibility: hidden; }
+.canister-stage:not([data-physics]) .film-preview { flex: 0 1 var(--film-width); align-self: center; order: -1; margin-block-end: 1rem; }
