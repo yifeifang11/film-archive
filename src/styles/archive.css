@@ -120,7 +120,7 @@ img { display: block; }
 .photo-metadata dt { display: inline; font-weight: 700; }
 .photo-metadata dd { display: inline; margin: 0 0 0 0.5em; }
 .photo-palette { display: flex; padding: 0; margin: 0; list-style: none; }
-.photo-palette li { flex: var(--weight) 1 0; min-width: 0; }
+.photo-palette li { flex: var(--weight) 1 2.75rem; min-width: 0; }
 .swatch { display: block; background: var(--swatch); height: 1.35rem; border: 1px solid #0002; }
 .palette-link { display: block; height: 1.75rem; background: var(--swatch); }
 .palette-link:is(:hover, :focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
