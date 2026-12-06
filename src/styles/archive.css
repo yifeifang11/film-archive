@@ -53,6 +53,10 @@ img { display: block; }
 .filter-field label { font-size: 0.8rem; font-weight: 620; }
 .filter-field :is(input, select) { min-width: 0; min-height: 2.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.25rem; color: var(--ink); background: #fffdf8; font: inherit; }
 .filter-field :is(input, select) { width: 100%; }
+.gallery-filters .filter-field:has(input[type="date"]) { grid-template-columns: minmax(0, 1fr); }
+/* Stretch the date input through the grid instead of using a padded 100% width on iOS. */
+.gallery-filters input[type="date"] { width: auto; justify-self: stretch; }
+.gallery-filters input[type="date"]::-webkit-date-and-time-value { min-width: 0; text-align: start; }
 .gallery-filters .filter-field:has(select) { position: relative; }
 .gallery-filters select { appearance: none; padding-inline-end: 2.25rem; }
 .gallery-filters .filter-field:has(select)::after {
@@ -110,11 +114,9 @@ img { display: block; }
 .back-link, .photo-neighbors a { color: var(--muted); font-size: 0.9rem; }
 .back-link { display: inline-block; margin-bottom: 1.1rem; }
 .photo-detail { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 1rem; }
-.detail-image { grid-area: image; }
 .detail-image img { width: 100%; height: auto; }
-.detail-caption { grid-area: caption; display: grid; gap: 2rem; min-width: 0; }
 .photo-description { margin: 0; font: 400 2.25rem/1.2 var(--font-display); white-space: pre-wrap; overflow-wrap: anywhere; }
-.photo-metadata { grid-area: metadata; align-self: end; display: grid; gap: 0.35rem; margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
+.photo-metadata { align-self: end; display: grid; gap: 0.35rem; margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .photo-metadata dt { display: inline; font-weight: 700; }
 .photo-metadata dd { display: inline; margin: 0 0 0 0.5em; }
 .photo-palette { display: flex; padding: 0; margin: 0; list-style: none; }
@@ -123,25 +125,24 @@ img { display: block; }
 .palette-link { display: block; height: 1.75rem; background: var(--swatch); }
 .palette-link:is(:hover, :focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
 
-@media (max-width: 63.999rem) {
-    .photo-detail { grid-template-areas: "image" "metadata"; }
-    .photo-detail:has(.detail-caption) { grid-template-areas: "image" "caption" "metadata"; }
-}
-
 @media (min-width: 64rem) {
     .photo-detail {
         grid-template-columns: minmax(0, 2.5fr) minmax(14rem, 1fr);
-        grid-template-areas: "image metadata" "caption .";
         column-gap: clamp(0.85rem, 1.5vw, 1.4rem);
         align-items: start;
     }
-    .photo-detail:not(:has(.detail-caption)) { grid-template-areas: "image metadata"; }
+    .detail-image { grid-area: 1 / 1; }
+    .photo-metadata { grid-area: 1 / 2; }
+    .photo-detail :is(.photo-description, .photo-palette) { grid-column: 1; }
+    .photo-detail:has(.photo-description) .photo-palette { margin-block-start: 1rem; }
     .search-gallery .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .roll-photo-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .roll-index { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 47.999rem) {
+    .photo-description { font-size: 1.75rem; }
+    .photo-metadata { font-size: 0.875rem; }
     .photo-grid { grid-template-columns: minmax(0, 1fr); }
     .roll-index { grid-template-columns: minmax(0, 1fr); }
     .gallery-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }

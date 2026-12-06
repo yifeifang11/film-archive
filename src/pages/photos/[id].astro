@@ -48,25 +48,7 @@ function formatCoverage(proportion: number) {
                 fetchpriority="high"
             />
         </div>
-        {(photo.description || palette.length > 0) && <div class="detail-caption">
-            {photo.description && <p class="photo-description">{photo.description}</p>}
-            {palette.length > 0 && (
-                <ul class="photo-palette" aria-label="Dominant colors">
-                    {palette.map(({ hex, proportion }) => {
-                        const label = `${hex.toUpperCase()} · ${formatCoverage(proportion)}`;
-                        return (
-                            <li style={`--swatch: ${hex}; --weight: ${Math.max(1, 100 * Math.sqrt(proportion))}`}>
-                                <a class="palette-link"
-                                    href={galleryHref('/gallery', 'newest', 1, { color: hex.slice(1).toLowerCase() })}
-                                    aria-label={`Find photos with colors similar to ${label}`}
-                                    title={label}
-                                ></a>
-                            </li>
-                        );
-                    })}
-                </ul>
-            )}
-        </div>}
+        {photo.description && <p class="photo-description">{photo.description}</p>}
         <dl class="photo-metadata">
             <div><dt>Film stock:</dt><dd>{photo.film_stock ?? '—'}</dd></div>
             <div><dt>Format:</dt><dd>{photo.film_format ?? '—'}</dd></div>
@@ -74,6 +56,22 @@ function formatCoverage(proportion: number) {
             <div><dt>Roll:</dt><dd>{rollPath ? <a href={galleryHref(rollPath, sort)}>{photo.roll_name}</a> : '—'}</dd></div>
             <div><dt>Taken:</dt><dd>{formattedDate ? <time datetime={photo.date_taken ?? undefined}>{formattedDate}</time> : '—'}</dd></div>
         </dl>
+        {palette.length > 0 && (
+            <ul class="photo-palette" aria-label="Dominant colors">
+                {palette.map(({ hex, proportion }) => {
+                    const label = `${hex.toUpperCase()} · ${formatCoverage(proportion)}`;
+                    return (
+                        <li style={`--swatch: ${hex}; --weight: ${Math.max(1, 100 * Math.sqrt(proportion))}`}>
+                            <a class="palette-link"
+                                href={galleryHref('/gallery', 'newest', 1, { color: hex.slice(1).toLowerCase() })}
+                                aria-label={`Find photos with colors similar to ${label}`}
+                                title={label}
+                            ></a>
+                        </li>
+                    );
+                })}
+            </ul>
+        )}
     </article>
     {(previous || next) && <nav class="photo-neighbors" aria-label="Photograph navigation">
         {previous && <a href={photoHref(previous.id, sort, fromRoll, filters, page)} rel="prev">← Previous photo</a>}
