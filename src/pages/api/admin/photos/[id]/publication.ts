@@ -35,15 +35,17 @@ export const POST = adminApi(async ({ request, params }) => {
             UPDATE photos SET status = 'published', published_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND visibility = ? AND status = 'draft' AND small_key = ? AND medium_key = ? AND large_key = ?
                 AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
-        `).bind(params.id, photo.visibility, small_key, medium_key, large_key).run();
-        if (result.meta.changes !== 1) throw new AdminError(409, 'The photo changed. Refresh and try again.');
+            RETURNING id
+        `).bind(params.id, photo.visibility, small_key, medium_key, large_key).first();
+        if (!result) throw new AdminError(409, 'The photo changed. Refresh and try again.');
     } else {
         const result = await env.DB.prepare(`
             UPDATE photos SET status = ?, published_at = NULL, updated_at = CURRENT_TIMESTAMP
             WHERE id = ? AND visibility = ? AND status = ?
                 AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
-        `).bind(next, params.id, photo.visibility, photo.status).run();
-        if (result.meta.changes !== 1) throw new AdminError(409, 'The photo changed. Refresh and try again.');
+            RETURNING id
+        `).bind(next, params.id, photo.visibility, photo.status).first();
+        if (!result) throw new AdminError(409, 'The photo changed. Refresh and try again.');
     }
 
     return adminJson({ status: next, outcome: 'updated' });

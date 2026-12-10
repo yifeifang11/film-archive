@@ -1,0 +1,48 @@
+---
+import ArchiveLayout from '../layouts/ArchiveLayout.astro';
+import { isPublicWorker } from '../lib/gallery/photos';
+
+export const prerender = false;
+
+if (!isPublicWorker()) {
+    return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+}
+Astro.response.headers.set('X-Robots-Tag', 'noindex, follow');
+---
+
+<ArchiveLayout title="Privacy Policy | 7 seconds"
+    description="How 7 seconds handles technical information, analytics, and cookies."
+    canonicalPath="/privacy" noindex>
+    <article class="privacy-policy">
+        <h1 class="archive-title">Privacy Policy</h1>
+        <p>7 seconds is a personal, noncommercial film photography archive.</p>
+
+        <h2>Information collected</h2>
+        <p>This website uses Cloudflare for hosting, security, performance, and traffic analytics. Technical information, such as IP addresses, approximate geographic locations, browser and device information, referring websites, requested pages, and request timestamps, may be collected when you visit.</p>
+
+        <h2>How information is used</h2>
+        <p>This information is used to maintain website functionality, prevent abuse, understand general traffic patterns, and improve the browsing experience.</p>
+
+        <h2>Analytics and tracking</h2>
+        <p>This website uses Cloudflare traffic analytics and request logs to understand general usage of the archive. It does not use advertising trackers or attempt to identify visitors through their social media accounts.</p>
+
+        <h2>Cookies</h2>
+        <p>Cookies may be used to maintain authenticated sessions and support essential website functionality. Signing in to the friend gallery sets a session cookie.</p>
+
+        <h2>Third-party services</h2>
+        <p>Cloudflare provides infrastructure and analytics services for this website. For more information about how Cloudflare handles personal information, see the <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare Privacy Policy</a>.</p>
+        <p>This website loads typefaces through Google Fonts. Your browser may send technical information, such as your IP address and browser details, to Google when requesting the fonts.</p>
+
+        <h2>Changes to this policy</h2>
+        <p>This policy may be updated to reflect changes in how the website operates.</p>
+
+        <p class="archive-note">Last updated: <time datetime="2026-12-10">December 10, 2026</time>.</p>
+    </article>
+</ArchiveLayout>
+
+<style>
+    .privacy-policy { max-width: 68ch; line-height: 1.65; }
+    .privacy-policy h2 { margin: 1.5rem 0 0.4rem; font-size: 1.125rem; }
+    .privacy-policy p { margin-block: 0.65rem; }
+    .privacy-policy .archive-note { margin-block-start: 1.5rem; }
+</style>
