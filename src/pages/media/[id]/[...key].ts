@@ -31,6 +31,7 @@ export const GET: APIRoute = async ({ params, request, locals }) => {
         ETag: object?.httpEtag ?? '',
     });
     headers.set('Cache-Control', browserCache);
+    headers.set('X-Robots-Tag', 'noindex');
 
     const etag = headers.get('ETag');
     const conditions = request.headers.get('If-None-Match')?.split(',') ?? [];

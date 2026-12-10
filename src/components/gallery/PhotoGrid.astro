@@ -4,27 +4,29 @@ import { galleryHref, photoHref } from '../../lib/gallery/links';
 import type { PhotoSort } from '../../lib/gallery/links';
 import type { GalleryFilters } from '../../lib/gallery/filters';
 import { photoLabel } from '../../lib/gallery/photos';
-import type { PublicPhoto } from '../../lib/gallery/photos';
+import type { GalleryPhoto } from '../../lib/gallery/photos';
 
 interface Props {
-    photos: PublicPhoto[];
+    photos: GalleryPhoto[];
     sort: PhotoSort;
-    page: number;
-    hasNext: boolean;
+    page?: number;
+    hasNext?: boolean;
     path: string;
     fromRoll?: boolean;
     filters?: GalleryFilters;
 }
 
-const { photos, sort, page, hasNext, path, fromRoll = false, filters = {} } = Astro.props;
+const { photos, sort, page = 1, hasNext = false, path, fromRoll = false, filters = {} } = Astro.props;
+const filtered = Object.keys(filters).length > 0;
+const search = filtered || sort === 'oldest';
 const sizes = fromRoll
     ? '(min-width: 92rem) 340px, (min-width: 64rem) 24vw, (min-width: 48rem) 47vw, 96vw'
     : '(min-width: 92rem) 456px, (min-width: 64rem) 31vw, (min-width: 48rem) 47vw, 96vw';
 ---
 
-{!filters.color && <nav class="sort-links" aria-label="Sort photographs">
-    <a href={galleryHref(path, 'newest', 1, filters)} aria-current={sort === 'newest' ? 'true' : undefined}>Newest first</a>
-    <a href={galleryHref(path, 'oldest', 1, filters)} aria-current={sort === 'oldest' ? 'true' : undefined}>Oldest first</a>
+{!fromRoll && !filters.color && <nav class="sort-links" aria-label="Sort photographs">
+    <a href={galleryHref(path, 'newest', 1, filters)} rel={filtered ? 'nofollow' : undefined} aria-current={sort === 'newest' ? 'true' : undefined}>Newest first</a>
+    <a href={galleryHref(path, 'oldest', 1, filters)} rel="nofollow" aria-current={sort === 'oldest' ? 'true' : undefined}>Oldest first</a>
 </nav>}
 
 {photos.length ? (
@@ -53,8 +55,8 @@ const sizes = fromRoll
 
 {(page > 1 || hasNext) && (
     <nav class="archive-pagination" aria-label="Gallery pages">
-        {page > 1 && <a rel="prev" href={galleryHref(path, sort, page - 1, filters)}>Previous page</a>}
+        {page > 1 && <a rel={search ? 'prev nofollow' : 'prev'} href={galleryHref(path, sort, page - 1, filters)}>Previous page</a>}
         <span>Page {page}</span>
-        {hasNext && <a rel="next" href={galleryHref(path, sort, page + 1, filters)}>Next page</a>}
+        {hasNext && <a rel={search ? 'next nofollow' : 'next'} href={galleryHref(path, sort, page + 1, filters)}>Next page</a>}
     </nav>
 )}

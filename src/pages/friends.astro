@@ -13,7 +13,7 @@ const message = error === 'password' ? 'That password didn’t match.'
     : error === 'limited' ? 'Too many sign-in attempts. Try again in a minute.' : '';
 ---
 
-<ArchiveLayout title="Friend access">
+<ArchiveLayout title="Friend access | 7 seconds" noindex>
     <h1 class="archive-title">Friend access</h1>
     {Astro.locals.friend ? (
         <form class="friend-form" action="/api/friends/logout" method="post">

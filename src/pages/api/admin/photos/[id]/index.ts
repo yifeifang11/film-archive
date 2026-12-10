@@ -13,7 +13,12 @@ export const PATCH = adminApi(async ({ request, params }) => {
     const title = optionalText(body.title, 'Title', 160);
     const description = optionalText(body.description, 'Description', 4000);
     const dateTaken = optionalDate(body.date_taken, 'Date taken');
-    const frameNumber = body.frame_number === null ? null : integer(body.frame_number, 'Frame number', 0);
+    const frameNumber = typeof body.frame_number === 'number'
+        ? String(integer(body.frame_number, 'Frame number', 0))
+        : optionalText(body.frame_number, 'Frame number', 16)?.toUpperCase() ?? null;
+    if (frameNumber !== null && !/^(X|\d+)$/.test(frameNumber)) {
+        throw new AdminError(400, 'Frame number must be X or contain only digits.');
+    }
     const rollId = optionalText(body.roll_id, 'Roll ID', 120);
     if ('roll_thumbnail' in body && typeof body.roll_thumbnail !== 'boolean') {
         throw new AdminError(400, 'Choose whether to use this photo as a roll thumbnail.');

@@ -1,12 +1,18 @@
 ---
 import '../styles/archive.css';
+import { archiveOrigin } from '../lib/gallery/seo';
 
 interface Props {
     title: string;
     description?: string;
+    canonicalPath?: string;
+    shareImage?: string;
+    noindex?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, canonicalPath, shareImage, noindex = false } = Astro.props;
+const canonical = !Astro.locals.friend && canonicalPath ? new URL(canonicalPath, archiveOrigin).href : undefined;
+const image = canonical && shareImage ? new URL(shareImage, archiveOrigin).href : undefined;
 const path = Astro.url.pathname.replace(/\/$/, '');
 if (Astro.locals.friend) {
     Astro.response.headers.set('Cache-Control', 'private, no-store');
@@ -21,8 +27,20 @@ if (Astro.locals.friend) {
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" type="image/png" href="/favicon.png" />
-        <title>{title} | 7 seconds</title>
-        {description && <meta name="description" content={description} />}
+        <title>{title}</title>
+        <meta name="robots" content={noindex || Astro.locals.friend
+            ? 'noindex, noimageindex, max-image-preview:none'
+            : 'noimageindex, max-image-preview:none'} />
+        {canonical && <link rel="canonical" href={canonical} />}
+        {!Astro.locals.friend && description && <meta name="description" content={description} />}
+        {canonical && <>
+            <meta property="og:type" content="website" />
+            <meta property="og:site_name" content="7 seconds" />
+            <meta property="og:title" content={title} />
+            {description && <meta property="og:description" content={description} />}
+            <meta property="og:url" content={canonical} />
+            {image && <meta property="og:image" content={image} />}
+        </>}
     </head>
     <body>
         <a class="skip-link" href="#content">Skip to content</a>
@@ -36,8 +54,8 @@ if (Astro.locals.friend) {
         </header>
         <main class="archive-width archive-main" id="content"><slot /></main>
         <footer class="archive-width archive-footer">
-            <span class="footer-signature">yifei's film archive &lt;3</span>
-            <small>© {new Date().getUTCFullYear()} Yifei Fang</small>
+            <span class="footer-signature">film archive &lt;3</span>
+            <small>© {new Date().getUTCFullYear()} 7 seconds</small>
         </footer>
     </body>
 </html>

@@ -76,7 +76,7 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
                             <label>Description<textarea name="description" rows={4} maxLength={4000} defaultValue={photo.description ?? ''} /></label>
                             <div className="form-row">
                                 <label>Date taken<input name="date_taken" type="date" defaultValue={photo.date_taken ?? ''} /></label>
-                                <label>Frame number<input name="frame_number" type="number" min={0} step={1} defaultValue={photo.frame_number ?? ''} /></label>
+                                <label>Frame number<input name="frame_number" pattern="[Xx]|[0-9]+" maxLength={16} defaultValue={photo.frame_number ?? ''} /></label>
                             </div>
                             <div className="select-field">
                                 <label htmlFor="photo-roll">Roll</label>
@@ -307,7 +307,7 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
         void mutate(async () => {
             await writeJson(path, 'PATCH', {
                 ...fields,
-                frame_number: fields.frame_number === '' ? null : Number(fields.frame_number),
+                frame_number: fields.frame_number === '' ? null : fields.frame_number,
                 roll_thumbnail: fields.roll_thumbnail === 'on',
             });
             if (action === 'publish' || action === 'unpublish') {

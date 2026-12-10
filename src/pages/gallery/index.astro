@@ -2,9 +2,10 @@
 import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
 import PhotoGrid from '../../components/gallery/PhotoGrid.astro';
 import GalleryFilters from '../../components/gallery/GalleryFilters.astro';
-import { getGalleryFilters } from '../../lib/gallery/filters';
+import { getGalleryFilters, isGallerySearch } from '../../lib/gallery/filters';
 import { getGalleryParams, getPublicFilterOptions, isPublicWorker, listPublicPhotos } from '../../lib/gallery/photos';
 import { galleryHref } from '../../lib/gallery/links';
+import { responsivePhoto } from '../../lib/gallery/images';
 
 export const prerender = false;
 
@@ -12,14 +13,25 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 if (!isPublicWorker()) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 const { sort, page } = getGalleryParams(Astro.url);
 const filters = getGalleryFilters(Astro.url.searchParams);
+const search = isGallerySearch(Astro.url.searchParams);
 const [gallery, options] = await Promise.all([
     listPublicPhotos(sort, page, undefined, filters, Astro.locals.friend),
     getPublicFilterOptions(Astro.locals.friend),
 ]);
 if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref('/gallery', sort, 1, filters), 302);
+const cover = gallery.photos.find((photo) => photo.visibility === 'public');
+const title = search ? 'Gallery Search | 7 seconds'
+    : `Film Photography Gallery${page > 1 ? ` — Page ${page}` : ''} | 7 seconds`;
+const description = page > 1
+    ? `Page ${page} of photographs from the 7 seconds film photography archive.`
+    : 'Browse photographs from the 7 seconds personal film photography archive.';
 ---
 
-<ArchiveLayout title="Gallery">
+<ArchiveLayout {title}
+    description={search ? undefined : description}
+    canonicalPath={search ? undefined : galleryHref('/gallery', sort, page)}
+    shareImage={!search && cover ? responsivePhoto(cover, true).src : undefined}
+    noindex={search}>
     <div class="search-gallery">
         <GalleryFilters {filters} {options} {sort} />
         <PhotoGrid {...gallery} {sort} {page} {filters} path="/gallery" />

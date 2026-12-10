@@ -3,18 +3,14 @@ import { toOklab } from '../oklab';
 import type { GalleryFilters } from './filters';
 import type { PhotoSort } from './links';
 
-export type PublicPhoto = {
+export type GalleryPhoto = {
     id: string;
     visibility: 'public' | 'private';
     title: string | null;
     description: string | null;
     date_taken: string | null;
-    frame_number: number | null;
+    frame_number: string | null;
     roll_id: string | null;
-    roll_name: string | null;
-    camera: string | null;
-    film_stock: string | null;
-    film_format: string | null;
     width: number;
     height: number;
     small_key: string;
@@ -23,15 +19,38 @@ export type PublicPhoto = {
     sort_date: string;
 };
 
+export type PublicPhoto = GalleryPhoto & {
+    roll_name: string | null;
+    camera: string | null;
+    film_stock: string | null;
+    film_format: string | null;
+};
+
+type PhotoDetail = PublicPhoto & {
+    frame_missing: number;
+    frame_value: string;
+    frame_padding: number;
+};
+
 const pageSize = 24;
 const publishedPublic = "photos.status = 'published' AND photos.visibility = 'public'";
 function visiblePublished(friend: boolean) {
     return friend ? "photos.status = 'published' AND photos.visibility IN ('public', 'private')" : publishedPublic;
 }
 const sortDate = 'COALESCE(photos.date_taken, substr(photos.uploaded_at, 1, 10))';
-const photoColumns = `photos.id, photos.visibility, photos.title, photos.description, photos.date_taken, photos.frame_number,
-        photos.roll_id, rolls.name AS roll_name, photos.width, photos.height,
-        photos.small_key, photos.medium_key, photos.large_key, ${sortDate} AS sort_date,
+// Sort X first, longer labels first for equal numbers, and unnumbered photos last.
+const frameSort = [
+    'photos.frame_number IS NULL',
+    "CASE WHEN photos.frame_number = 'X' THEN -1 ELSE COALESCE(CAST(photos.frame_number AS INTEGER), 0) END",
+    '-COALESCE(length(photos.frame_number), 0)',
+    'photos.id',
+];
+const photoIdentityColumns = 'photos.id, photos.visibility, photos.title, photos.description, photos.date_taken, photos.frame_number';
+const photoImageColumns = `photos.width, photos.height,
+        photos.small_key, photos.medium_key, photos.large_key, ${sortDate} AS sort_date`;
+const galleryColumns = `${photoIdentityColumns}, photos.roll_id, ${photoImageColumns}`;
+const photoColumns = `${photoIdentityColumns},
+        photos.roll_id, rolls.name AS roll_name, ${photoImageColumns},
         cameras.manufacturer || ' ' || cameras.model AS camera,
         film_stocks.manufacturer || ' ' || film_stocks.name AS film_stock,
         film_stocks.format AS film_format`;
@@ -45,8 +64,9 @@ const photoFrom = (friend: boolean) => `
 const photoSelect = (friend: boolean) => `SELECT ${photoColumns} ${photoFrom(friend)}`;
 const colorOrder = 'color_coverage DESC, sort_date DESC, id DESC';
 
-export function getGalleryParams(url: URL) {
-    const sort: PhotoSort = url.searchParams.get('sort') === 'oldest' ? 'oldest' : 'newest';
+export function getGalleryParams(url: URL, defaultSort: PhotoSort = 'newest') {
+    const requestedSort = url.searchParams.get('sort');
+    const sort = requestedSort === 'oldest' || requestedSort === 'newest' ? requestedSort : defaultSort;
     const page = Number(url.searchParams.get('page') ?? '1');
     return { sort, page: Number.isSafeInteger(page) && page >= 1 && page <= 100_000 ? page : 1 };
 }
@@ -80,20 +100,42 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
         parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16),
     );
     const distance = positiveFraction(env.COLOR_MATCH_DISTANCE, 0.12);
+    // Allow for floating-point rounding at the bounds. The exact distance test still decides matches.
+    const lowerLightness = l - distance - Number.EPSILON;
+    const upperLightness = l + distance + Number.EPSILON;
     const coverage = positiveFraction(env.COLOR_MIN_COVERAGE, 0);
     const match = photoFilters(filters);
     return {
-        sql: `WITH matches AS (
-            SELECT ${photoColumns}, (
-                SELECT SUM(proportion) FROM photo_colors WHERE photo_id = photos.id
+        sql: `WITH matches AS MATERIALIZED (
+            SELECT photo_colors.photo_id, SUM(proportion ORDER BY photo_colors.rank) AS color_coverage
+            FROM photo_colors INDEXED BY photo_colors_lab_l_idx
+            CROSS JOIN photos ON photos.id = photo_colors.photo_id
+            WHERE lab_l BETWEEN ? AND ?
                 AND (lab_l - ?) * (lab_l - ?) + (lab_a - ?) * (lab_a - ?) + (lab_b - ?) * (lab_b - ?) <= ?
-            ) AS color_coverage
-            ${photoFrom(friend)}
+            AND ${visiblePublished(friend)}
             ${rollId ? 'AND photos.roll_id = ?' : ''}
             ${match.sql}
-        ), qualified AS (SELECT * FROM matches WHERE color_coverage > 0 AND color_coverage >= ?)`,
-        values: [l, l, a, a, b, b, distance ** 2, ...(rollId ? [rollId] : []), ...match.values, coverage],
+            GROUP BY photo_colors.photo_id
+        ), qualified AS (
+            SELECT ${galleryColumns}, matches.color_coverage
+            FROM matches
+            JOIN photos ON photos.id = matches.photo_id
+            WHERE color_coverage > 0 AND color_coverage >= ?
+        )`,
+        values: [
+            lowerLightness, upperLightness, l, l, a, a, b, b, distance ** 2,
+            ...(rollId ? [rollId] : []), ...match.values, coverage,
+        ],
     };
+}
+
+export async function listPublicRollPhotos(rollId: string, friend = false) {
+    const { results } = await env.DB.prepare(`
+        ${photoSelect(friend)}
+        AND photos.roll_id = ?
+        ORDER BY ${frameSort.join(', ')}
+    `).bind(rollId).all<PublicPhoto>();
+    return results;
 }
 
 export async function listPublicPhotos(sort: PhotoSort, page: number, rollId?: string, filters: GalleryFilters = {}, friend = false) {
@@ -102,18 +144,19 @@ export async function listPublicPhotos(sort: PhotoSort, page: number, rollId?: s
         const { sql, values } = colorMatches(filters.color, filters, friend, rollId);
         const { results } = await env.DB.prepare(`
             ${sql} SELECT * FROM qualified ORDER BY ${colorOrder} LIMIT ? OFFSET ?
-        `).bind(...values, ...pageArgs).all<PublicPhoto>();
+        `).bind(...values, ...pageArgs).all<GalleryPhoto>();
         return { photos: results.slice(0, pageSize), hasNext: results.length > pageSize };
     }
     const order = sort === 'oldest' ? 'ASC' : 'DESC';
     const match = photoFilters(filters);
     const result = await env.DB.prepare(`
-        ${photoSelect(friend)}
+        SELECT ${galleryColumns} FROM photos
+        WHERE ${visiblePublished(friend)}
         ${rollId ? 'AND photos.roll_id = ?' : ''}
         ${match.sql}
         ORDER BY sort_date ${order}, photos.id ${order}
         LIMIT ? OFFSET ?
-    `).bind(...(rollId ? [rollId] : []), ...match.values, ...pageArgs).all<PublicPhoto>();
+    `).bind(...(rollId ? [rollId] : []), ...match.values, ...pageArgs).all<GalleryPhoto>();
     return { photos: result.results.slice(0, pageSize), hasNext: result.results.length > pageSize };
 }
 
@@ -143,7 +186,12 @@ export async function getPublicFilterOptions(friend = false) {
 }
 
 export function findPublicPhoto(id: string, friend = false) {
-    return env.DB.prepare(`${photoSelect(friend)} AND photos.id = ?`).bind(id).first<PublicPhoto>();
+    // Pass the frame value through JavaScript as text to preserve SQLite integer precision.
+    return env.DB.prepare(`
+        SELECT ${photoColumns}, photos.frame_missing, CAST(photos.frame_value AS TEXT) AS frame_value, photos.frame_padding
+        ${photoFrom(friend)}
+        AND photos.id = ?
+    `).bind(id).first<PhotoDetail>();
 }
 
 export function findPublicRoll(id: string, friend = false) {
@@ -188,16 +236,10 @@ export async function listVisibleRolls(friend: boolean, preview = false) {
         id: string; name: string; camera: string; film_stock: string; format: string;
         film_stock_id: string; film_manufacturer: string; film_name: string; film_iso: number;
         exposures: number; first_date: string | null; last_date: string | null;
-    }>(), env.DB.prepare(preview ? `
-        SELECT id, roll_id, visibility, width, small_key, medium_key, large_key FROM (
-            SELECT id, roll_id, visibility, width, small_key, medium_key, large_key,
-                row_number() OVER (PARTITION BY roll_id ORDER BY ${sortDate} ASC, id ASC) AS position
-            FROM photos WHERE ${visibility} AND roll_id IS NOT NULL
-        ) WHERE position <= 5 ORDER BY roll_id, position
-    ` : `
+    }>(), env.DB.prepare(`
         SELECT id, roll_id, visibility, width, small_key, medium_key, large_key FROM photos
         WHERE ${visibility} AND roll_id IS NOT NULL AND roll_thumbnail = 1
-        ORDER BY roll_id, frame_number, id
+        ORDER BY roll_id, ${frameSort.join(', ')}
     `).all<RollThumbnail>()]);
     const stacks = new Map<string, RollThumbnail[]>();
     for (const thumbnail of thumbnails.results) {
@@ -221,17 +263,18 @@ export function getPublicPalette(id: string, friend = false) {
     `).bind(id).all<{hex: string; proportion: number}>();
 }
 
-export async function getPublicNeighbors(photo: PublicPhoto, friend = false) {
+export async function getPublicNeighbors(photo: PhotoDetail, friend = false) {
     if (!photo.roll_id) return [null, null];
     const neighbor = (later: boolean) => {
         const compare = later ? '>' : '<';
         const order = later ? 'ASC' : 'DESC';
         return env.DB.prepare(`
             SELECT id FROM photos WHERE ${visiblePublished(friend)}
-            AND (${sortDate}, id) ${compare} (?, ?)
             AND roll_id = ?
-            ORDER BY ${sortDate} ${order}, id ${order} LIMIT 1
-        `).bind(photo.sort_date, photo.id, photo.roll_id).first<{id: string}>();
+            AND (frame_missing, frame_value, frame_padding, id) ${compare} (?, ?, ?, ?)
+            ORDER BY frame_missing ${order}, frame_value ${order}, frame_padding ${order}, id ${order}
+            LIMIT 1
+        `).bind(photo.roll_id, photo.frame_missing, photo.frame_value, photo.frame_padding, photo.id).first<{id: string}>();
     };
     return Promise.all([neighbor(false), neighbor(true)]);
 }
@@ -247,6 +290,6 @@ export function isPublicWorker() {
     return !env.ADMIN_HOSTNAME;
 }
 
-export function photoLabel(photo: PublicPhoto) {
+export function photoLabel(photo: Pick<GalleryPhoto, 'id' | 'title' | 'frame_number'>) {
     return photo.title || (photo.frame_number === null ? `Scan ${photo.id.slice(0, 8)}` : `Frame ${photo.frame_number}`);
 }

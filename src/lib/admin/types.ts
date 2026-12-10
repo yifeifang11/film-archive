@@ -7,7 +7,7 @@ export type AdminPhoto = {
     title: string | null;
     description: string | null;
     date_taken: string | null;
-    frame_number: number | null;
+    frame_number: string | null;
     roll_id: string | null;
     roll_thumbnail: 0 | 1;
     uploaded_at: string;
