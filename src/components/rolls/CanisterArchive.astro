@@ -12,6 +12,7 @@ interface Props {
 const { rolls } = Astro.props;
 ---
 
+<p class="canister-motion-note">To enable canister physics and dragging, turn off Reduce Motion in your device settings.</p>
 <div class="canister-scene" data-canister-scene data-fallback={JSON.stringify(genericCanister)}>
     <div class="canister-stage" data-canister-stage>
         {rolls.map((roll) => {

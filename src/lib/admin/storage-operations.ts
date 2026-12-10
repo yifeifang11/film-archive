@@ -114,10 +114,11 @@ export async function runStorageOperation(id: string, target: StorageAction) {
                     ) WHERE id = ? AND EXISTS (
                         SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id AND lease = ?
                     )
+                    RETURNING id
                 `).bind(target, id, lease),
                 env.DB.prepare('DELETE FROM photo_storage_operations WHERE photo_id = ? AND lease = ?').bind(id, lease),
             ]);
-            if (result.meta.changes !== 1) throw new AdminError(409, 'Another request resumed this operation.');
+            if (result.results.length !== 1) throw new AdminError(409, 'Another request resumed this operation.');
         }
     } catch (error) {
         await env.DB.prepare('UPDATE photo_storage_operations SET lease = NULL, leased_until = 0 WHERE photo_id = ? AND lease = ?')

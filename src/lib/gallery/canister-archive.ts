@@ -28,6 +28,8 @@ export function mountCanisterArchive(scene: HTMLElement) {
         asset: JSON.parse(element.dataset.canister!),
         template: element.nextElementSibling as HTMLTemplateElement,
     }));
+    const maxPreviewFrames = Math.max(0, ...canisters.map(({ template }) =>
+        template.content.querySelectorAll('.film-frames li').length));
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const events = new AbortController();
     const options = { signal: events.signal };
@@ -45,7 +47,7 @@ export function mountCanisterArchive(scene: HTMLElement) {
     let pending: Selection | undefined;
     let preview: HTMLElement | undefined;
     let strip: HTMLElement | undefined;
-    let animation: Animation | undefined;
+    let animations: Animation[] = [];
     let target: Matter.Vector | undefined;
     let approach: Matter.Vector[] = [];
     let stalledFrames = 0;
@@ -137,27 +139,57 @@ export function mountCanisterArchive(scene: HTMLElement) {
     function sizePreview() {
         if (!preview || !strip || !selection) return;
         const actor = actors.get(selection.canister);
-        const frames = [...strip.querySelectorAll<HTMLLIElement>('.film-frames li')];
-        const availableWidth = Math.max(1, width - (actor?.width ?? 0) - 22);
+        const continuation = preview.querySelector<HTMLElement>('[data-film-continuation]')!;
+        const firstRow = strip.querySelector<HTMLOListElement>('.film-frames')!;
+        const secondRow = continuation.querySelector<HTMLOListElement>('.film-frames')!;
+        const frames = [...firstRow.children, ...secondRow.children] as HTMLLIElement[];
+        const compact = sceneScale('--canister-scale') < 1;
+        const wraps = compact && frames.length > 2;
+        const canisterWidth = compact
+            ? Math.max(0, ...Array.from(actors.values(), (item) => item.width))
+            : actor?.width ?? 0;
+        const availableWidth = Math.max(1, width - canisterWidth - 22);
         const preferredHeight = engine ? clamp(height * 0.28, 64, 145) : 122;
         const frameHeight = Math.min(preferredHeight, 73);
-        const count = Math.min(frames.length, clamp(Math.floor((availableWidth / frameHeight - 1.25) / 0.98), 2, 5));
-        const length = count * 0.98 + 1.26;
+        const capacity = clamp(Math.floor((availableWidth / frameHeight - 1.25) / 0.98), 2, 5);
+        const count = Math.min(frames.length, wraps ? 2 : capacity);
         // Join the supplied leader to the base strip at matching sprocket positions.
         const holePitch = 17.42 / 148;
-        const ratio = 947 / 148 - Math.floor((947 / 148 - length) / holePitch) * holePitch;
-        const filmHeight = Math.min(preferredHeight, availableWidth / ratio);
-        const filmWidth = filmHeight * ratio;
+        const stripRatio = (frameCount: number) =>
+            947 / 148 - Math.floor((947 / 148 - (frameCount * 0.98 + 1.26)) / holePitch) * holePitch;
+        const photoRatio = (frameCount: number) => 0.08 + frameCount * 0.98;
+        // Fit the longest row of photos on mobile. The leader can extend past the stage.
+        const heightRatio = compact && maxPreviewFrames > 0
+            ? photoRatio(Math.min(capacity, maxPreviewFrames))
+            : stripRatio(count);
+        const filmHeight = Math.min(preferredHeight, availableWidth / heightRatio) * sceneScale('--film-strip-scale');
+        const continuationCount = wraps
+            ? Math.min(frames.length - count, 3, Math.floor((width / filmHeight - 0.08) / 0.98))
+            : 0;
+        preview.toggleAttribute('data-wrap', wraps);
+        continuation.parentElement!.hidden = !wraps;
         preview.style.setProperty('--film-height', `${filmHeight}px`);
-        preview.style.setProperty('--film-width', `${filmWidth}px`);
-        frames.forEach((photo, index) => { photo.hidden = index >= count; });
+        preview.style.setProperty('--film-wrap-width', `${filmHeight * stripRatio(continuationCount)}px`);
+        preview.style.setProperty('--film-stage-width', `${width}px`);
+        frames.forEach((photo, index) => {
+            const onSecondRow = wraps && index >= count;
+            const row = onSecondRow ? secondRow : firstRow;
+            if (photo.parentElement !== row) row.append(photo);
+            photo.hidden = index >= count + continuationCount;
+        });
+        const naturalFilmWidth = filmHeight * stripRatio(count);
+        const leaderWidth = filmHeight * 1.08;
+        let filmWidth = wraps ? width + leaderWidth : naturalFilmWidth;
 
         if (actor) {
             const { asset, origin } = actor;
             const exit = { x: actor.width * asset.exit.x, y: actor.height * asset.exit.y };
-            const compositionWidth = Math.max(actor.width, exit.x + filmWidth);
+            const visibleStripWidth = compact && count > 0 ? filmHeight * photoRatio(count) : naturalFilmWidth;
+            const compositionWidth = Math.max(actor.width, exit.x + visibleStripWidth);
             const left = (width - compositionWidth) / 2;
-            const top = (height - actor.height) * 0.44;
+            const preferredTop = (height - actor.height) * 0.44;
+            const top = wraps ? clamp(preferredTop, 0, Math.max(0, height - exit.y - filmHeight * 1.6 - 4)) : preferredTop;
+            if (wraps) filmWidth = width - left - exit.x + leaderWidth;
             target = { x: left + origin.x, y: top + origin.y };
             filmOffset = { x: exit.x - origin.x, y: exit.y - origin.y - filmHeight / 2 };
             approach = [];
@@ -166,6 +198,7 @@ export function mountCanisterArchive(scene: HTMLElement) {
                 routeAbovePile(actor, target);
             }
         }
+        preview.style.setProperty('--film-width', `${filmWidth}px`);
     }
 
     function placePreview({ body, origin }: PhysicalCanister) {
@@ -180,6 +213,7 @@ export function mountCanisterArchive(scene: HTMLElement) {
         const top = x * sin + exitY * cos - halfHeight;
         preview.style.left = `${body.position.x + left}px`;
         preview.style.top = `${body.position.y + top}px`;
+        preview.style.setProperty('--film-wrap-left', `${-body.position.x - left}px`);
         preview.style.setProperty('--film-actions-x', `${width / 2 - body.position.x - left}px`);
         preview.style.setProperty('--film-actions-y', `${-origin.x * sin - origin.y * cos - top}px`);
     }
@@ -188,8 +222,8 @@ export function mountCanisterArchive(scene: HTMLElement) {
         const old = selection;
         const next = pending;
         pending = undefined;
-        animation?.cancel();
-        animation = undefined;
+        animations.forEach((animation) => animation.cancel());
+        animations = [];
         preview?.remove();
         preview = undefined;
         strip = undefined;
@@ -218,22 +252,41 @@ export function mountCanisterArchive(scene: HTMLElement) {
         current.style.visibility = '';
         setPhase(open ? 'opening' : 'closing');
         current.inert = true;
-        const active = strip.animate(open
-            ? [{ transform: 'translateX(-100%)' }, { transform: 'translateX(0)' }]
-            : [{ transform: 'translateX(0)' }, { transform: 'translateX(-100%)' }],
-        { duration: revealDuration, easing: 'cubic-bezier(0.3, 0, 0.18, 1)', fill: 'both' });
-        animation = active;
+        const hidden = 'translateX(-100%)';
+        const visible = 'translateX(0)';
+        const easing = 'cubic-bezier(0.3, 0, 0.18, 1)';
+        const wraps = current.hasAttribute('data-wrap');
+        const timing: KeyframeAnimationOptions = {
+            duration: wraps ? revealDuration + 420 : revealDuration,
+            direction: open ? 'normal' : 'reverse',
+            fill: 'both',
+        };
+        const turn = revealDuration / (revealDuration + 420);
+        const active = [strip.animate([
+            { transform: hidden, easing },
+            { transform: visible, offset: wraps ? turn : 1 },
+            ...(wraps ? [{ transform: visible }] : []),
+        ], timing)];
+        if (wraps) {
+            const continuation = current.querySelector<HTMLElement>('[data-film-continuation]')!;
+            active.push(continuation.animate([
+                { transform: hidden },
+                { transform: hidden, offset: turn, easing },
+                { transform: visible },
+            ], timing));
+        }
+        animations = active;
 
         try {
-            await active.finished;
+            await Promise.all(active.map((animation) => animation.finished));
         } catch {
             return;
         }
         if (current !== preview || events.signal.aborted) return;
         if (open) {
             if (phase !== 'opening') return;
-            active.cancel();
-            animation = undefined;
+            active.forEach((animation) => animation.cancel());
+            animations = [];
             showPreview();
             if (pending) void reveal(false);
         } else {
@@ -258,12 +311,12 @@ export function mountCanisterArchive(scene: HTMLElement) {
         if (!engine || phase === 'focusing') finishClose(Boolean(selection.keyboard || preview?.contains(document.activeElement)));
         else if (phase === 'opening') {
             // Reverse the running reveal from its current position.
-            const opening = animation;
+            const opening = animations;
             preview!.inert = true;
             setPhase('closing');
-            opening?.reverse();
-            void opening?.finished.then(() => {
-                if (phase === 'closing' && opening === animation) finishClose(Boolean(selection?.keyboard));
+            opening.forEach((animation) => animation.reverse());
+            void Promise.all(opening.map((animation) => animation.finished)).then(() => {
+                if (phase === 'closing' && opening === animations) finishClose(Boolean(selection?.keyboard));
             }, () => {});
         } else void reveal(false);
     }
@@ -288,6 +341,14 @@ export function mountCanisterArchive(scene: HTMLElement) {
         } else showPreview();
     }
 
+    function sceneScale(property: '--canister-scale' | '--film-strip-scale') {
+        return Number(getComputedStyle(stage).getPropertyValue(property).trim() || '1');
+    }
+
+    function sizeCanisters(stageWidth: number, stageHeight: number, count: number) {
+        return canisterHeight(stageWidth, stageHeight, count) * sceneScale('--canister-scale');
+    }
+
     function handleResize() {
         const nextWidth = stage.clientWidth;
         const nextHeight = stage.clientHeight;
@@ -295,7 +356,7 @@ export function mountCanisterArchive(scene: HTMLElement) {
         if (engine) {
             release();
             if (selection && phase !== 'focusing') close(pending ?? selection);
-            const size = canisterHeight(nextWidth, nextHeight, actors.size);
+            const size = sizeCanisters(nextWidth, nextHeight, actors.size);
             for (const actor of actors.values()) {
                 const { body } = actor;
                 const wasStatic = body.isStatic;
@@ -465,7 +526,7 @@ export function mountCanisterArchive(scene: HTMLElement) {
             return;
         }
         engine = Engine.create({ enableSleeping: true, positionIterations: 8, velocityIterations: 6 });
-        const size = canisterHeight(width, height, canisters.length);
+        const size = sizeCanisters(width, height, canisters.length);
         const bodies = canisters.map((canister) => createCanister(canister, size));
         actors = new Map(canisters.map((canister, index) => [canister, bodies[index]]));
         spawnCanisters(bodies, width);

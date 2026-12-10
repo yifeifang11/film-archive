@@ -29,11 +29,12 @@ export const PATCH = adminApi(async ({ request }) => {
         WHERE id = ? AND status IN ('draft', 'published', 'archived')
             AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
             AND ((? AND roll_id IS NOT ?) OR (? AND date_taken IS NOT ?))
+        RETURNING id
     `);
     const results = await env.DB.batch(ids.map((id) =>
         update.bind(+hasRoll, rollId, +hasDate, date, id, +hasRoll, rollId, +hasDate, date),
     ));
-    return adminJson({ results: results.map((result, index): BulkResult => result.meta.changes === 1
+    return adminJson({ results: results.map((result, index): BulkResult => result.results.length === 1
         ? { id: ids[index], outcome: 'updated' }
         : { id: ids[index], outcome: 'skipped', detail: 'Already up to date or unavailable for editing.' },
     ) });

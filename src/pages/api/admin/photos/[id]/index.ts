@@ -34,10 +34,11 @@ export const PATCH = adminApi(async ({ request, params }) => {
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND status IN ('draft', 'published')
             AND NOT EXISTS (SELECT 1 FROM photo_storage_operations WHERE photo_id = photos.id)
+        RETURNING id
     `).bind('title' in body ? 1 : 0, title, description, dateTaken, frameNumber, rollId,
-        typeof body.roll_thumbnail === 'boolean' ? Number(body.roll_thumbnail) : null, params.id).run();
+        typeof body.roll_thumbnail === 'boolean' ? Number(body.roll_thumbnail) : null, params.id).first();
 
-    if (result.meta.changes !== 1) throw new AdminError(404, 'Editable photo not found.');
+    if (!result) throw new AdminError(404, 'Editable photo not found.');
     return adminJson({ id: params.id });
 });
 
