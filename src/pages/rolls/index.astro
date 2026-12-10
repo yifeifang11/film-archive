@@ -12,6 +12,7 @@ if (!isPublicWorker()) return new Response('Not found.', { status: 404, headers 
 Astro.response.headers.set('Cache-Control', headers['Cache-Control']);
 const canisters = Astro.url.searchParams.get('view') === 'canisters';
 const rolls = await listVisibleRolls(Astro.locals.friend, canisters);
+const cover = rolls.flatMap((roll) => roll.stack).find((photo) => photo.visibility === 'public');
 const dateFormat = new Intl.DateTimeFormat('en-US', {
     month: '2-digit', day: '2-digit', year: 'numeric', timeZone: 'UTC',
 });
@@ -26,13 +27,15 @@ function captureRange(first: string | null, last: string | null) {
 }
 ---
 
-<ArchiveLayout title="Rolls">
+<ArchiveLayout title="7 seconds — Film Photography Archive"
+    description="7 seconds is a personal film photography archive. Browse photographs organized by roll."
+    canonicalPath="/rolls" shareImage={cover ? responsivePhoto(cover, true).src : undefined}>
     <nav class="roll-views" aria-label="Roll views">
         <a href="/rolls" aria-current={!canisters ? 'page' : undefined}>
             <img src="/icons/gallery.png" width="26" height="26" alt="" />
             gallery
         </a>
-        <a href="/rolls?view=canisters" aria-current={canisters ? 'page' : undefined}>
+        <a href="/rolls?view=canisters" rel="nofollow" aria-current={canisters ? 'page' : undefined}>
             <img src="/icons/canister.png" width="26" height="26" alt="" />
             canister
         </a>

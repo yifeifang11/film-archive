@@ -4,7 +4,7 @@ import { isPublicWorker } from '../lib/gallery/photos';
 export const prerender = false;
 
 return new Response(null, {
-    status: 302,
+    status: isPublicWorker() ? 301 : 302,
     headers: { Location: isPublicWorker() ? '/rolls' : '/admin', 'Cache-Control': 'no-store' },
 });
 ---

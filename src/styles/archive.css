@@ -101,6 +101,7 @@ img { display: block; }
 .sort-links a[aria-current], .sort-links a:hover { color: var(--ink); text-decoration: underline; }
 
 .photo-grid { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: clamp(0.75rem, 2vw, 1.25rem); }
+.roll-photo-grid { gap: clamp(0.625rem, 1.6vw, 1rem); }
 .photo-card { min-width: 0; display: block; text-decoration: none; border-top: 1px solid var(--line); }
 .photo-card img { background: #ede7dc; width: 100%; height: auto; }
 .archive-empty { color: var(--muted); font-size: 0.86rem; }
@@ -122,7 +123,7 @@ img { display: block; }
 .photo-palette { display: flex; padding: 0; margin: 0; list-style: none; }
 .photo-palette li { flex: var(--weight) 1 2.75rem; min-width: 0; }
 .swatch { display: block; background: var(--swatch); height: 1.35rem; border: 1px solid #0002; }
-.palette-link { display: block; height: 1.75rem; background: var(--swatch); }
+.palette-link { display: block; width: 100%; height: 1.75rem; padding: 0; border: 0; background: var(--swatch); cursor: pointer; }
 .palette-link:is(:hover, :focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 @media (min-width: 64rem) {

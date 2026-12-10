@@ -3,6 +3,7 @@ import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
 import { responsivePhoto } from '../../lib/gallery/images';
 import { galleryHref, photoHref } from '../../lib/gallery/links';
 import { getGalleryFilters } from '../../lib/gallery/filters';
+import { photoSearchMetadata } from '../../lib/gallery/seo';
 import { findPublicPhoto, getGalleryParams, getPublicNeighbors, getPublicPalette, isPublicWorker, photoLabel } from '../../lib/gallery/photos';
 
 export const prerender = false;
@@ -12,9 +13,9 @@ const { id } = Astro.params;
 const photo = isPublicWorker() && id ? await findPublicPhoto(id, Astro.locals.friend) : null;
 if (!photo) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
 
-const { sort, page } = getGalleryParams(Astro.url);
 const rollPath = photo.roll_id ? `/rolls/${encodeURIComponent(photo.roll_id)}` : null;
 const fromRoll = Boolean(rollPath && Astro.url.searchParams.get('from') === 'roll');
+const { sort, page } = getGalleryParams(Astro.url, fromRoll ? 'oldest' : 'newest');
 const filters = fromRoll ? {} : getGalleryFilters(Astro.url.searchParams);
 const [{ results: palette }, [previous, next]] = await Promise.all([
     getPublicPalette(photo.id, Astro.locals.friend),
@@ -22,6 +23,7 @@ const [{ results: palette }, [previous, next]] = await Promise.all([
 ]);
 const title = photoLabel(photo);
 const image = responsivePhoto(photo, true);
+const metadata = photoSearchMetadata(photo);
 const captureDate = photo.date_taken ? new Date(`${photo.date_taken.slice(0, 10)}T00:00:00Z`) : null;
 const formattedDate = captureDate && Number.isFinite(captureDate.getTime())
     ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(captureDate)
@@ -37,7 +39,7 @@ function formatCoverage(proportion: number) {
 }
 ---
 
-<ArchiveLayout {title} description={photo.description ?? undefined}>
+<ArchiveLayout {...metadata} canonicalPath={photoHref(photo.id)} shareImage={photo.visibility === 'public' ? image.src : undefined}>
     <a class="back-link" href={galleryHref(backPath, sort, page, filters)}>← {backLabel}</a>
     <article class="photo-detail">
         <div class="detail-image">
@@ -53,7 +55,8 @@ function formatCoverage(proportion: number) {
             <div><dt>Film stock:</dt><dd>{photo.film_stock ?? '—'}</dd></div>
             <div><dt>Format:</dt><dd>{photo.film_format ?? '—'}</dd></div>
             <div><dt>Camera:</dt><dd>{photo.camera ?? '—'}</dd></div>
-            <div><dt>Roll:</dt><dd>{rollPath ? <a href={galleryHref(rollPath, sort)}>{photo.roll_name}</a> : '—'}</dd></div>
+            <div><dt>Roll:</dt><dd>{rollPath ? <a href={rollPath}>{photo.roll_name}</a> : '—'}</dd></div>
+            <div><dt>Frame:</dt><dd>{photo.frame_number ?? '—'}</dd></div>
             <div><dt>Taken:</dt><dd>{formattedDate ? <time datetime={photo.date_taken ?? undefined}>{formattedDate}</time> : '—'}</dd></div>
         </dl>
         {palette.length > 0 && (
@@ -62,11 +65,10 @@ function formatCoverage(proportion: number) {
                     const label = `${hex.toUpperCase()} · ${formatCoverage(proportion)}`;
                     return (
                         <li style={`--swatch: ${hex}; --weight: ${Math.max(1, 100 * Math.sqrt(proportion))}`}>
-                            <a class="palette-link"
-                                href={galleryHref('/gallery', 'newest', 1, { color: hex.slice(1).toLowerCase() })}
-                                aria-label={`Find photos with colors similar to ${label}`}
-                                title={label}
-                            ></a>
+                            <form action="/gallery" method="get">
+                                <button class="palette-link" type="submit" name="color" value={hex.slice(1).toLowerCase()}
+                                    aria-label={`Find photos with colors similar to ${label}`} title={label}></button>
+                            </form>
                         </li>
                     );
                 })}

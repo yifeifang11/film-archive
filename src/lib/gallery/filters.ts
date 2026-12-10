@@ -1,6 +1,10 @@
 const filterKeys = ['q', 'camera', 'film', 'roll', 'fromDate', 'toDate', 'color'] as const;
 export type GalleryFilters = Partial<Record<typeof filterKeys[number], string>>;
 
+export function isGallerySearch(params: URLSearchParams) {
+    return Boolean(params.get('sort')?.trim()) || filterKeys.some((key) => Boolean(params.get(key)?.trim()));
+}
+
 const galleryColors = [
     { value: 'red', label: 'Red', hex: 'b54b43' },
     { value: 'orange', label: 'Orange', hex: 'cc773f' },

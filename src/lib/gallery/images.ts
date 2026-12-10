@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { photoVariants } from '../photo-variants';
-import type { PublicPhoto } from './photos';
+import type { GalleryPhoto } from './photos';
 
-type PhotoImage = Pick<PublicPhoto, 'id' | 'visibility' | 'width' | 'small_key' | 'medium_key' | 'large_key'>;
+type PhotoImage = Pick<GalleryPhoto, 'id' | 'visibility' | 'width' | 'small_key' | 'medium_key' | 'large_key'>;
 
 function imageUrl(photo: PhotoImage, key: string) {
     const path = key.split('/').map(encodeURIComponent).join('/');

@@ -1,8 +1,8 @@
 ---
 import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
 import PhotoGrid from '../../components/gallery/PhotoGrid.astro';
-import { findPublicRoll, getGalleryParams, isPublicWorker, listPublicPhotos } from '../../lib/gallery/photos';
-import { galleryHref } from '../../lib/gallery/links';
+import { responsivePhoto } from '../../lib/gallery/images';
+import { findPublicRoll, isPublicWorker, listPublicRollPhotos } from '../../lib/gallery/photos';
 
 export const prerender = false;
 
@@ -10,13 +10,20 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 const { id } = Astro.params;
 const roll = isPublicWorker() && id ? await findPublicRoll(id, Astro.locals.friend) : null;
 if (!roll || !id) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-const { sort, page } = getGalleryParams(Astro.url);
-const gallery = await listPublicPhotos(sort, page, id, undefined, Astro.locals.friend);
+const photos = await listPublicRollPhotos(id, Astro.locals.friend);
 const path = `/rolls/${encodeURIComponent(id)}`;
-if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref(path, sort), 302);
+const cover = photos.find((photo) => photo.visibility === 'public');
+const title = `${roll.name}${roll.film_stock ? ` — ${roll.film_stock}` : ''} | 7 seconds`;
+const equipment = [
+    roll.camera && `with a ${roll.camera}`,
+    roll.film_stock && `on ${roll.film_stock} film`,
+].filter(Boolean).join(' ');
+const description = equipment
+    ? `Film photographs from ${roll.name}, photographed ${equipment}.`
+    : `Film photographs from ${roll.name} in the 7 seconds archive.`;
 ---
 
-<ArchiveLayout title={roll.name}>
+<ArchiveLayout {title} {description} canonicalPath={path} shareImage={cover ? responsivePhoto(cover, true).src : undefined}>
     <a class="back-link" href="/rolls">← Rolls</a>
-    <PhotoGrid {...gallery} {sort} {page} {path} fromRoll />
+    <PhotoGrid {photos} sort="oldest" {path} fromRoll />
 </ArchiveLayout>
