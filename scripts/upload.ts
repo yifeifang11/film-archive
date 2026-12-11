@@ -5,9 +5,8 @@ import { extname, join, relative, resolve } from 'node:path';
 import { stdin, stdout } from 'node:process';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
-import { extractColorsFromImageData } from 'extract-colors';
 import sharp from 'sharp';
-import { toOklab } from '../src/lib/oklab.ts';
+import { extractPalette } from './extract-palette.ts';
 import { photoVariants } from '../src/lib/photo-variants.ts';
 
 type Scan = {
@@ -30,22 +29,7 @@ async function processScan(original: Buffer) {
     const image = sharp(original).autoOrient().toColourspace('srgb');
     const { autoOrient: { width, height } } = await image.metadata();
 
-    const { data, info } = await image.clone()
-        .resize(128, 128, { fit: 'inside', withoutEnlargement: true })
-        .ensureAlpha()
-        .raw()
-        .toBuffer({ resolveWithObject: true });
-    const pixels = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);
-    const colors = extractColorsFromImageData({ data: pixels, width: info.width, height: info.height }, {
-        pixels: info.width * info.height,
-    });
-    const palette = colors.sort((a, b) => b.area - a.area).slice(0, 6)
-        .map(({ hex, area, red, green, blue }, rank) => ({
-            hex,
-            proportion: area,
-            rank,
-            ...toOklab(red, green, blue),
-        }));
+    const palette = await extractPalette(image);
 
     const files = [];
     for (const variant of photoVariants) {
