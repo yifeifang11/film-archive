@@ -22,6 +22,40 @@ npm run astro -- dev --background
 
 The dev server uses local D1 and R2. Apply pending local migrations when switching to code that expects new columns or indexes. See [the PRD](prd.md) for product requirements, route and schema details, and verification criteria.
 
+## Clips · Phases 1–2
+
+The [V2 requirements](prd-v2.md) describe the planned Clips workflow. The noninteractive uploader creates drafts only. Playback, publication and the visual selector are later phases.
+
+Run `npm test` to replay fresh and populated upgrades in disposable local Wrangler databases, check authorization and query plans, and verify bucket isolation on both Workers. The tests use loopback with persistence and remote bindings disabled. They do not migrate your development database. Apply local migrations as above before using the updated admin catalog.
+
+- `0010_clips.sql` follows the V1 people migration. It uses a source SHA-256, integer frame offset and 7000 ms duration for identity. Capture fields use local YYYY-MM-DD and optional HH:MM:SS. Unknown times sort last on the same date. The source timestamp and estimated capture value remain separate from corrections.
+- `0011_clip_storage_operations.sql` tracks one operation per clip. Finish cleanup before deleting the operation and then the clip.
+- `0012_clip_sitemap_revision.sql` advances the existing counter on public membership changes. Sitemap URLs remain photography-only during this phase.
+
+Both Worker configurations bind `PUBLIC_CLIPS` to `film-archive-clips-public` and `PRIVATE_CLIPS` to `film-archive-clips-private`. These are local emulations during development. Before any remote rollout, provision isolated staging resources first. Disable r2.dev and custom domains on **both** buckets. Restrict uploader S3 credentials to the clip buckets. Reserve CLIP_INGEST_TOKEN for the public Worker's restricted endpoint and local uploader only. Keep credentials out of browser code, source control and the admin Worker. No clip credentials are needed to run the tests.
+
+### Local clip processing
+
+Migration `0013_clip_source_metadata.sql` retains reported make, model and source audio independently of any camera mapping. Apply through 0013 locally before using the endpoint. Install FFmpeg with libx264 and AAC, FFprobe and ExifTool on PATH. Sharp and the S3 client come from `npm ci`.
+
+Pass one source MP4 and one or more zero-based start frames. Each selection requires its own visibility. At 50 fps each frame is 20 ms. The end is always 350 frames later. Omitting the mode runs a dry run.
+
+```sh
+npm run upload:clips -- --dry-run --select 51:private --select 250:public /path/to/source.MP4
+npm run upload:clips -- --process --select 51:private --select 250:public /path/to/source.MP4
+CLIP_TEST_SOURCE=/path/to/source.MP4 npm test
+```
+
+The optional integration tests need a representative Canon source longer than nine seconds, use disposable local storage and verify that the original hash remains unchanged. Without CLIP_TEST_SOURCE the media tests are skipped. The CLI checks the Canon profile (1920×1080 progressive SDR BT.709 limited-range H.264, CFR 50, optional stereo AAC-LC 48 kHz). It reads the camera clock without host timezone conversion. The estimated local date always needs confirmation before publication.
+
+`--process` writes only to the ignored `.clip-work/<source SHA-256>/<frame>/canon-50-v1/` directory. Keep this private and back up the manifests and originals independently. The verified manifest points to the generated full MP4, silent preview and WebP poster. Videos come directly from the source with 350 and 175 frames respectively. Audio and container timing may differ by up to 20 ms. Set CLIP_MAX_ASSET_BYTES in the shell to change the default 128 MiB per-file operational guard after reviewing outliers.
+
+### Restricted draft ingestion
+
+Only `--push` enables remote writes. Review the dry run first. Configure a dedicated HTTPS endpoint ending in `/api/admin/clips/ingest` on the public Worker, its separate CLIP_INGEST_TOKEN secret, R2_ACCOUNT_ID, clip-only S3 credentials and matching environment-specific clip bucket names using the blank fields in `.env.ingest.example`. Store local values in ignored `.env.ingest`. Never use the photograph buckets. Verify the destination and keep both clip origins closed before pushing.
+
+Retry the same command after interruption. Reservation uses the original hash and frame, so a completed selection is skipped even after curation. In-progress selections require their original visibility. Each reservation owns three versioned keys before upload. Conditional writes preserve existing bytes. Finalization checks all sizes, MIME types and SHA-256 values before advancing to draft. A mismatch leaves the row processing. Restore the original verified files and retry. Investigate persistent conflicts against the reserved keys before cleanup. Do not delete objects referenced by a clip or a pending operation. The uploader never publishes or deletes remote assets.
+
 ## Deployment
 
 Apply pending D1 migrations before deploying code that depends on them. Build and deploy each Worker in sequence because both builds use the same output directory.

@@ -28,3 +28,6 @@ pnpm-debug.log*
 
 # wrangler config folder
 .wrangler/
+
+# Local excerpt manifests and generated media
+.clip-work/
