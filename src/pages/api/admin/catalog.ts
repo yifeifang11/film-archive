@@ -72,11 +72,12 @@ export const DELETE = adminApi(async ({ request }) => {
         const deleted = await env.DB.prepare(`
             DELETE FROM cameras WHERE id = ?
             AND NOT EXISTS (SELECT 1 FROM rolls WHERE camera_id = cameras.id)
+            AND NOT EXISTS (SELECT 1 FROM clips WHERE camera_id = cameras.id)
             RETURNING id
         `).bind(id).first();
         if (!deleted) {
             if (await env.DB.prepare('SELECT id FROM cameras WHERE id = ?').bind(id).first()) {
-                throw new AdminError(409, 'Reassign the rolls using this camera before deleting it.');
+                throw new AdminError(409, 'Reassign the rolls or clips using this camera before deleting it.');
             }
             throw new AdminError(404, 'Camera not found.');
         }

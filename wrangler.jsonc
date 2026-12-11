@@ -35,7 +35,9 @@
 		{
 			"bucket_name": "film-archive-private",
 			"binding": "PHOTOS_PRIVATE"
-		}
+		},
+		{ "binding": "PUBLIC_CLIPS", "bucket_name": "film-archive-clips-public" },
+		{ "binding": "PRIVATE_CLIPS", "bucket_name": "film-archive-clips-private" }
 	],
 	"env": {
 		"admin": {
@@ -56,7 +58,9 @@
 			],
 			"r2_buckets": [
 			{ "binding": "PHOTOS_PUBLIC", "bucket_name": "film-archive-public" },
-			{ "binding": "PHOTOS_PRIVATE", "bucket_name": "film-archive-private" }
+			{ "binding": "PHOTOS_PRIVATE", "bucket_name": "film-archive-private" },
+			{ "binding": "PUBLIC_CLIPS", "bucket_name": "film-archive-clips-public" },
+			{ "binding": "PRIVATE_CLIPS", "bucket_name": "film-archive-clips-private" }
 			]
 		}
 	}
