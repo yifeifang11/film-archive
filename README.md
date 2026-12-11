@@ -1,42 +1,38 @@
-# Astro Starter Kit: Minimal
+# Film Archive
+
+[7 seconds](https://film-archive.yifeifang.workers.dev) is a personal film photography archive. The public site and the Cloudflare Access-protected admin dashboard run on separate Astro Workers. They share D1 for photo metadata and palettes, with separate public and private R2 buckets for image variants.
+
+## Local development
+
+Use Node.js 22.23.4 or later. Run these commands from the repository root.
 
 ```sh
-npm create astro@latest -- --template minimal
+npm ci
+npx wrangler d1 migrations apply film-archive --local
+npm run astro -- dev --background
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
+| Command | Purpose |
+|---|---|
+| `npm run astro -- dev status` | Show the dev server status and URL |
+| `npm run astro -- dev logs` | Read dev server logs |
+| `npm run astro -- dev stop` | Stop the background server |
+| `npm run build` | Build the public Worker into `dist/` |
+| `CLOUDFLARE_ENV=admin npm run build` | Build the admin Worker into `dist/` |
 
-## 🚀 Project Structure
+The dev server uses local D1 and R2. Apply pending local migrations when switching to code that expects new columns or indexes. See [the PRD](prd.md) for product requirements, route and schema details, and verification criteria.
 
-Inside of your Astro project, you'll see the following folders and files:
+## Deployment
 
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
+Apply pending D1 migrations before deploying code that depends on them. Build and deploy each Worker in sequence because both builds use the same output directory.
+
+```sh
+npx wrangler d1 migrations list film-archive --remote
+npx wrangler d1 migrations apply film-archive --remote
+npm run build && npx wrangler deploy --keep-vars
 ```
 
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
-
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
-
-Any static assets, like images, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
+Deploy the admin build separately when its code or configuration changes. After a public deploy, check the Rolls views, a photo detail page, and gallery search.
 
 ## Photo ingestion
 
@@ -57,6 +53,14 @@ directory. The dry run only lists scans and their visibility. A cloud upload cre
 drafts and skips identical scans already registered with the same visibility. Rerun
 the same command after fixing a reported failure to resume unfinished uploads.
 
+Sharp auto-orients the scans and produces WebP variants up to 480, 1,200, and
+2,400 px wide at quality 88. Palette extraction uses a sample up to 256 px on
+the longest side and retains up to six colors with coverage and OKLab coordinates.
+The 256 px palette backfill was applied in local and production D1. A future
+palette-only refresh can use each photo’s existing large WebP and replace its
+`photo_colors` rows after a dry-run and backup. Regular uploads skip registered
+scans, so rerunning the uploader will leave their existing palettes in place.
+
 ## Admin dashboard
 
 Enable Cloudflare Access for the `film-archive-admin` Worker and allow your email
@@ -72,9 +76,9 @@ CLOUDFLARE_ENV=admin npm run build && npx wrangler deploy
 ```
 
 Open `https://film-archive-admin.yifeifang.workers.dev/admin`. Create a camera and
-film stock before creating a roll, then assign draft photos to that roll. Public
-photos can be published or moved back to drafts from the editor. Private photos
-can be previewed and edited in the dashboard.
+film stock before creating a roll, then assign draft photos to that roll. The
+dashboard supports private previews, catalog management, roll thumbnail
+selection, and publishing, unpublishing, or archiving photos.
 
 Run a fresh `npm run build` before deploying the public Worker. The public build
 serves the archive and CLI ingestion.
@@ -108,7 +112,18 @@ any cached response.
 
 ## Public gallery
 
-The public Worker serves `/gallery`, individual photo pages, and roll pages.
+The public homepage redirects to `/rolls`. The Rolls index has a Gallery view
+with shuffled thumbnail stacks and a Canister view with draggable canisters
+and roll previews. Reduced motion disables the shuffle and canister physics.
+The view switcher is fixed above the footer area on desktop and sticks near
+the bottom on mobile until it reaches the footer. Individual roll pages show
+published frames in frame order. Photo pages show metadata, clickable palette
+swatches, and previous and next links that retain the browsing context.
+
+`/gallery` is the paginated archive search. Public roll and photo pages include
+canonical and sharing metadata. `/sitemap.xml` lists public URLs and uses a
+D1 revision to invalidate cached results as publication changes. The footer
+links to `/privacy`.
 While the site uses `workers.dev`, the Worker checks each image request against
 D1 before serving an R2 variant. Successful image responses have a one-day
 browser cache and use a 30-day Worker edge cache where available.
@@ -119,12 +134,14 @@ Configure the image domain's Cloudflare cache rules for a one-day browser TTL
 and a 30-day edge TTL. Direct public R2 URLs remain reachable while their
 objects exist, including after a photo is unpublished in the gallery.
 
-Gallery filters use shareable URL parameters. Date filters use the capture date.
-Color filters compare stored OKLab palette values and add the coverage of
-matching shades. Results are ranked by combined coverage. Similarity defaults
-to an OKLab distance of `0.12`; set `COLOR_MATCH_DISTANCE` to tune it. The
-coverage cutoff is off by default. Set `COLOR_MIN_COVERAGE` in the public
-Worker's Wrangler `vars` to enable a cutoff (for example, `0.12` for 12%).
+Gallery filters use shareable URL parameters. Combine description text (`q`),
+`camera`, `film`, `roll`, `fromDate`, `toDate`, and `color`. Date filters use
+the capture date. Color search accepts a six-digit hex color and ranks photos by
+the combined coverage of matching palette colors. D1 uses the lightness index
+to narrow candidates before testing their full OKLab distance. The default
+distance is `0.05` and can be overridden with `COLOR_MATCH_DISTANCE`.
+`COLOR_MIN_COVERAGE` sets a minimum matching area (for example, `0.12` for
+12%) and defaults to zero.
 
 ## Friend access
 
@@ -147,13 +164,7 @@ local test, use separate test values in the ignored `.dev.vars`.
 
 Build and deploy the public Worker, then test sign-in and sign-out at
 `/friends` and confirm the private R2 bucket has no public endpoint. The admin
-Worker has private publishing disabled by default. When the public login and
-private delivery are ready to test in production, set
-`ALLOW_PRIVATE_PUBLICATION = "true"` under the admin environment's Wrangler
-`vars` and deploy the admin build. Publish a disposable private scan and check
-its gallery entry, detail page, and image URL in both an authenticated window
-and a signed-out window before publishing your own private scans.
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+environment currently enables private publishing with
+`ALLOW_PRIVATE_PUBLICATION = "true"`. When configuring a fresh deployment,
+verify private gallery entries, detail pages, and image URLs in both signed-in
+and signed-out windows before publishing private scans.

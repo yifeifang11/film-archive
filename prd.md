@@ -1,9 +1,8 @@
 # Film Archive — Technical Product Requirements Document
 
-**Version:** 1.0  
-**Status:** Draft  
-**Project:** Personal Film Photography Archive  
-**Release:** V1
+| Version | Status | Project |
+|---|---|---|
+| 1.1 | V1 deployed | Personal Film Photography Archive |
 
 ---
 
@@ -11,7 +10,7 @@
 
 Film Archive is a personal photography website designed to showcase, organize and preserve a growing collection of film photographs.
 
-The website will provide a photography-first browsing experience, allowing visitors to explore photographs through their associated metadata, descriptions and color palettes. A shared password will grant friends access to additional photographs that are not intended for public viewing.
+The public site opens on the Rolls index. Visitors can browse by roll or search by description, capture date, camera, film stock and color. A shared passphrase grants friends access to additional published private photographs. The public archive and admin dashboard are deployed as separate Cloudflare Workers.
 
 The application will prioritize image quality, performance, privacy, minimal infrastructure costs and long-term maintainability.
 
@@ -42,7 +41,7 @@ V1 will not require individual visitor accounts. Friends will authenticate using
 
 ### 4.1 In Scope — V1
 
-- Photography gallery
+- Rolls index with Gallery and Canister views, roll detail pages and a searchable photo gallery
 - Individual photograph pages
 - Responsive image delivery
 - Photograph descriptions and metadata
@@ -57,9 +56,11 @@ V1 will not require individual visitor accounts. Friends will authenticate using
 - Bulk metadata editing
 - Publication management
 - Browser and CDN caching
+- Public sitemap, canonical and sharing metadata, and a privacy page
 
 ### 4.2 Out of Scope — V1
 
+- Video ingestion, storage and playback
 - Interactive 3D models of cameras
 - Individual visitor accounts
 - Social features, comments and likes
@@ -86,7 +87,7 @@ The gallery shall provide a centralized interface for browsing published photogr
 - Preserve the original aspect ratio of each photograph.
 - Use appropriately sized image variants.
 - Support lazy loading of photographs outside the viewport.
-- Implement pagination or incremental loading.
+- Paginate the search gallery at 24 photographs per page.
 - Allow visitors to select a photograph to open its individual page.
 - Display only photographs the visitor is authorized to access.
 - Support chronological sorting.
@@ -97,6 +98,14 @@ The gallery shall provide a centralized interface for browsing published photogr
 - Photographs are displayed without unintended cropping or distortion.
 - Private and unpublished photographs are excluded from unauthorized gallery responses.
 - The gallery functions on desktop and mobile devices.
+
+### FR-01A — Rolls and Canisters
+
+- `/` redirects public visitors to `/rolls`. The default Gallery view uses selected roll thumbnails in shuffled stacks and displays film, camera, exposure count and capture dates.
+- `/rolls?view=canisters` presents draggable film canisters with physical motion and roll previews. Both views link to the same roll detail pages.
+- Roll details show published frames in frame order. `X` sorts first, equal numeric values use label length and photo ID as tie-breakers, and unnumbered frames sort last.
+- Desktop keeps the view switcher stationary above the footer area. Mobile keeps it near the viewport bottom until it moves up with the end of the Rolls content.
+- Reduced motion disables thumbnail shuffling and canister physics. Canisters remain keyboard accessible.
 
 ### FR-02 — Individual Photograph View
 
@@ -113,8 +122,8 @@ The page shall display:
 - Roll
 - Frame number, if available
 - Dominant color palette
-- Previous and next photograph navigation
-- Link back to the gallery
+- Previous and next published frames within the same roll, subject to visibility
+- Link back to the originating roll or gallery page, retaining gallery filters, sort and page
 
 Metadata fields may be optional when information is unavailable.
 
@@ -154,7 +163,7 @@ Filter state should be represented through URL query parameters where practical.
 
 Example:
 
-`/gallery?camera=canon-ae1&film=portra-400&year=2026`
+`/gallery?camera=canon-ae1&film=portra-400&fromDate=2026-01-01&toDate=2026-12-31`
 
 **Acceptance criteria**
 
@@ -170,15 +179,15 @@ The local ingestion pipeline shall automatically extract dominant colors from ea
 **Requirements**
 
 - Use the `extract-colors` library for color quantization.
-- Downsample photographs before color analysis.
+- Auto-orient, convert to sRGB and sample at up to 256 px on the longest side without upscaling.
 - Extract representative hexadecimal color values.
 - Calculate the approximate proportion of each dominant color.
 - Store the resulting palette in D1.
 - Display the palette on individual photograph pages.
 
-The palette should initially contain up to six representative colors.
+Extraction keeps up to six colors ranked by coverage and stores each color’s hex value, coverage, rank and OKLab coordinates during ingestion. Swatches on the photo page link to color search.
 
-Palette extraction shall occur during ingestion rather than during visitor requests.
+The 256 px backfill is complete in local and production D1. The production run extracted palettes from the large WebPs for 231 photos and verified 1,018 stored colors. Palette-only backfills use the existing schema and preserve the underlying images and publication records.
 
 ### FR-06 — Color-Based Filtering
 
@@ -192,9 +201,7 @@ Visitors shall be able to discover photographs containing particular dominant co
 - Consider the proportional coverage of matching colors.
 - Combine color filtering with metadata and text filters.
 
-The initial implementation should use a perceptual color distance metric, such as distance in OKLab color space.
-
-The matching threshold and minimum color coverage shall be configurable.
+Color search accepts hex colors and predefined color names. It narrows palette candidates through the lightness index before applying the inclusive Euclidean OKLab distance test. It sums the coverage of matching colors per photo and ranks results by coverage, date and ID. The default distance is `0.05` (`COLOR_MATCH_DISTANCE`) and the default minimum coverage is zero (`COLOR_MIN_COVERAGE`).
 
 **Acceptance criteria**
 
@@ -219,7 +226,7 @@ The application shall distinguish between public visitors and authenticated frie
 
 Authenticated friends shall gain access to all published private photographs without requiring individual accounts.
 
-A proposed session lifetime is seven days.
+The session lifetime is seven days.
 
 **Acceptance criteria**
 
@@ -314,9 +321,9 @@ The script shall not modify original photographs.
 
 Example command:
 
-`npm run upload -- "$HOME/Desktop/Film Photos/Roll 001"`
+`npm run upload -- --push "/path/to/Roll 001"`
 
-The script should support a `private/` subdirectory within each roll directory for photographs requiring password protection.
+A roll folder holds public scans at its root and private scans in its `private/` subdirectory. The CLI can list the proposed upload, generate WebPs and palettes locally, or push drafts to production. Upload retries reuse checksums to skip completed scans and resume incomplete ingestion.
 
 ### FR-12 — Publication Management
 
@@ -332,7 +339,7 @@ Publication status shall be independent of photograph visibility.
 
 Public photographs may be uploaded directly to public R2 before publication.
 
-Such photographs will not appear in the gallery while in draft status, but their underlying public image URLs may remain accessible. Photographs requiring confidentiality must be uploaded to private R2 from the beginning.
+The Worker image route serves only published photographs. When direct public R2 delivery is enabled, object URLs remain accessible while the files exist. Confidential scans should use the private bucket from ingestion onward.
 
 ---
 
@@ -380,12 +387,14 @@ The application shall consist of three primary environments:
 | Sharp | Image resizing, compression and metadata extraction |
 | extract-colors | Dominant color extraction |
 | Astro | SSR, routing, API endpoints and middleware |
-| React | Interactive UI and administrative dashboard |
+| React | Interactive filter controls and administrative dashboard |
+| Matter.js | Canister view physics |
 | Cloudflare Workers | Application execution and hosting |
 | Cloudflare D1 | Relational metadata database |
 | Cloudflare R2 | Photograph object storage |
 | Cloudflare CDN | Public photograph delivery and caching |
 | Cloudflare Access | Administrative authentication |
+| Web Crypto | PBKDF2 password verification and HMAC key derivation |
 | jose | Session token signing and verification |
 | Wrangler | Cloudflare development and deployment |
 
@@ -397,8 +406,9 @@ The application shall use a hybrid rendering strategy.
 
 | Page | Rendering strategy |
 |---|---|
-| Homepage | SSG if independent of visitor authentication |
-| About page | SSG |
+| Homepage | Worker redirects to the Rolls index or admin dashboard |
+| Privacy | Public privacy notice linked in the footer |
+| Sitemap | Public URLs served by the Worker with a revision-keyed edge cache |
 | Gallery | SSR |
 | Individual photograph | SSR |
 | Roll gallery | SSR |
@@ -413,21 +423,11 @@ React hydration shall be limited to components requiring client-side interactivi
 
 ### 6.4 Public Image Delivery
 
-Public photographs shall be served directly from public R2 through a custom domain and Cloudflare CDN.
+The public Worker serves images at `/media/:id/:key`. It validates that the requested variant belongs to a published photo with the required visibility before looking up cached bytes or reading public R2. A direct public R2 custom domain can be configured with `PUBLIC_PHOTOS_BASE_URL`.
 
-Example:
+Public rolls and photos have canonical URLs and sharing metadata. Filtered gallery pages and friend responses carry indexing restrictions. The sitemap includes published public photos and their rolls, with a D1 revision that changes when publication or roll membership changes the public URL set.
 
-`https://photos.example.com/photo-id/medium.webp`
-
-Request sequence:
-
-1. Browser requests a gallery page.
-2. Worker queries D1 for authorized photograph metadata.
-3. Astro generates HTML containing image URLs.
-4. Browser requests public images through the CDN.
-5. CDN returns cached images or retrieves them from public R2.
-
-Public image delivery shall not require application Worker execution.
+The footer links to a privacy notice that describes Cloudflare analytics and request logs, the friend session cookie, and externally loaded Google Fonts.
 
 ### 6.5 Private Image Delivery
 
@@ -435,7 +435,7 @@ Private photographs shall be served through an authenticated Worker endpoint.
 
 Example:
 
-`https://example.com/api/images/photo-id/large`
+`https://example.com/private-media/photo-id/photos/photo-id/checksum/large.webp`
 
 Request sequence:
 
@@ -543,7 +543,9 @@ Cloudflare D1 shall serve as the primary relational database.
 | roll_id | TEXT | Optional foreign key to rolls |
 | title | TEXT | Optional photograph title |
 | description | TEXT | Photograph description |
-| frame_number | INTEGER | Optional frame number |
+| frame_number | TEXT | Optional frame label with numeric, padded and special values |
+| frame_missing, frame_value, frame_padding | INTEGER | Generated keys for indexed previous and next frame navigation |
+| roll_thumbnail | INTEGER | Whether the photo is selected for the roll thumbnail stack |
 | date_taken | TEXT | Optional capture date |
 | uploaded_at | TEXT | Ingestion timestamp |
 | updated_at | TEXT | Last modification timestamp |
@@ -602,7 +604,7 @@ Cloudflare D1 shall serve as the primary relational database.
 | lab_a | REAL | Perceptual color coordinate |
 | lab_b | REAL | Perceptual color coordinate |
 
-The separate color table supports color filtering without requiring repeated parsing of JSON palettes.
+The color table has a unique key on photo and rank, and an index on `lab_l` for color search. D1 maintains the index when a palette is replaced.
 
 ### 8.6 Relationships
 
@@ -617,7 +619,7 @@ Camera and film stock metadata shall be inherited through the photograph's assoc
 
 - Enforce foreign key relationships.
 - Use parameterized SQL queries.
-- Maintain schema migrations.
+- Maintain schema migrations. The deployed schema includes the roll thumbnail flag, frame navigation index, color lightness index, retryable storage operations and public sitemap revision.
 - Enforce uniqueness of photograph identifiers and ingestion checksums.
 - Index frequently filtered columns.
 - Index publication status and visibility.
@@ -634,30 +636,26 @@ No visitor accounts or session tables are required for the initial stateless aut
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/api/photos` | Retrieve authorized photograph metadata |
-| GET | `/api/photos/:id` | Retrieve individual photograph metadata |
-| GET | `/api/filters` | Retrieve authorized filter options |
-| GET | `/api/images/:id/:size` | Retrieve an authorized private image |
-| POST | `/api/auth/login` | Verify shared password |
-| POST | `/api/auth/logout` | Clear authentication cookie |
+| GET | `/rolls`, `/rolls/:id`, `/gallery`, `/photos/:id` | Render authorized archive pages |
+| GET | `/friends`, `/privacy`, `/sitemap.xml` | Friend entry, privacy notice and public sitemap |
+| GET | `/media/:id/:key` | Retrieve a published variant from public R2 |
+| GET | `/private-media/:id/:key` | Retrieve an authorized published private variant |
+| POST | `/api/friends/login`, `/api/friends/logout` | Start or end a friend session |
 
-Gallery SSR may query the shared database access layer directly rather than making HTTP requests to its own API.
+Archive routes query the shared D1 access layer directly. Roll grids fetch image and accessibility fields from the photos table. Photo details fetch the full metadata and indexed neighbors separately.
 
 ### 9.2 Administrative Endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| POST | `/api/admin/ingest` | Register ingested photographs |
-| GET | `/api/admin/photos` | Retrieve administrative photo records |
-| PATCH | `/api/admin/photos/:id` | Update photograph metadata |
-| PATCH | `/api/admin/photos/bulk` | Perform bulk metadata updates |
-| POST | `/api/admin/publish` | Publish selected photographs |
-| POST | `/api/admin/archive` | Archive selected photographs |
-| PATCH | `/api/admin/photos/:id/visibility` | Change photograph visibility |
-| DELETE | `/api/admin/photos/:id` | Delete photograph |
-| POST | `/api/admin/rolls` | Create roll |
-| POST | `/api/admin/cameras` | Create camera |
-| POST | `/api/admin/film-stocks` | Create film stock |
+| POST | `/api/admin/ingest` | Reserve or finalize a photo with a restricted ingestion token on the public Worker |
+| GET | `/api/admin/photos` | List photo records in the admin inbox |
+| PATCH, DELETE | `/api/admin/photos/:id` | Edit photo metadata or delete a photo |
+| GET | `/api/admin/photos/:id/preview` | Preview an image variant |
+| PATCH | `/api/admin/photos/bulk` | Update shared metadata or publication status for selected photos |
+| POST | `/api/admin/photos/:id/publication` | Publish, unpublish or archive a photo |
+| PATCH | `/api/admin/photos/:id/visibility` | Move a photo between visibility buckets |
+| GET, POST, PATCH, DELETE | `/api/admin/catalog` | Read and manage cameras, film stocks and rolls |
 
 All administrative endpoints shall require appropriate administrative or restricted ingestion credentials.
 
@@ -749,11 +747,7 @@ Client-side visibility checks shall not be treated as security controls.
 | Authentication responses | Disabled | Disabled |
 | Administrative responses | Disabled | Disabled |
 
-These durations are initial configuration targets.
-
-Public image responses:
-
-`Cache-Control: public, max-age=86400, s-maxage=2592000`
+The public Worker sends `Cache-Control: public, max-age=86400` to browsers and keeps a separate 30-day copy in the Worker edge cache where available. A direct R2 domain needs its own Cloudflare cache rules.
 
 Versioned static assets:
 
@@ -873,153 +867,31 @@ R2 shall not be treated as the sole archival backup.
 
 ---
 
-## 13. Proposed Repository Structure
+## 13. Repository Structure
 
-```text
-film-archive/
-├── src/
-│   ├── pages/
-│   │   ├── index.astro
-│   │   ├── about.astro
-│   │   ├── gallery.astro
-│   │   ├── photos/
-│   │   │   └── [id].astro
-│   │   ├── rolls/
-│   │   │   └── [id].astro
-│   │   ├── admin/
-│   │   │   └── index.astro
-│   │   └── api/
-│   │       ├── auth/
-│   │       ├── photos/
-│   │       ├── images/
-│   │       └── admin/
-│   ├── components/
-│   │   ├── gallery/
-│   │   ├── filters/
-│   │   ├── admin/
-│   │   └── ColorPalette.astro
-│   ├── layouts/
-│   ├── lib/
-│   │   ├── auth/
-│   │   ├── db/
-│   │   ├── storage/
-│   │   ├── colors/
-│   │   └── validation/
-│   ├── types/
-│   ├── styles/
-│   └── middleware.ts
-├── scripts/
-│   ├── upload.ts
-│   ├── resize.ts
-│   ├── palette.ts
-│   └── checksum.ts
-├── migrations/
-├── tests/
-├── public/
-├── astro.config.mjs
-├── wrangler.jsonc
-├── package.json
-├── .gitignore
-└── README.md
-```
+| Path | Responsibility |
+|---|---|
+| `src/pages/` | Public pages, media routes, sitemap, and admin and friend APIs |
+| `src/components/gallery/` | Photo grids and gallery controls |
+| `src/components/rolls/` | Canister archive and film previews |
+| `src/components/admin/` | React dashboard |
+| `src/lib/gallery/`, `src/lib/friends/`, `src/lib/admin/` | Gallery queries and interactions, friend authentication, and admin logic |
+| `src/layouts/`, `src/styles/`, `public/` | Layouts, styles, and static assets |
+| `scripts/` | Upload CLI, shared palette extractor, ingestion client and friend-password hashing |
+| `migrations/` | Versioned D1 schema and index changes |
+| `astro.config.mjs`, `wrangler.jsonc` | Astro integration and public/admin Worker configuration |
 
----
+## 14. Implementation Status
 
-## 14. Implementation Roadmap
-
-### Phase 1 — Infrastructure and Foundation
-
-- Initialize Astro and TypeScript project.
-- Configure React integration.
-- Configure Cloudflare adapter and Wrangler.
-- Create D1 database.
-- Create public and private R2 buckets.
-- Implement database migrations.
-- Configure development and production environments.
-
-**Deliverable:** Functional application deployed to Cloudflare Workers.
-
-### Phase 2 — Photograph Ingestion
-
-- Implement local Node.js upload script.
-- Integrate Sharp.
-- Integrate extract-colors.
-- Generate responsive image variants.
-- Implement duplicate detection.
-- Implement visibility selection.
-- Upload image variants to R2.
-- Register draft metadata in D1.
-- Implement ingestion failure recovery.
-
-**Deliverable:** Reliable local-to-cloud photograph ingestion pipeline.
-
-### Phase 3 — Core Photography Website
-
-- Implement gallery.
-- Implement individual photograph pages.
-- Display photograph metadata.
-- Display extracted color palettes.
-- Implement responsive images.
-- Implement pagination and lazy loading.
-- Configure public image CDN delivery.
-- Configure browser caching.
-
-**Deliverable:** Functional public photography archive.
-
-### Phase 4 — Search and Filtering
-
-- Implement description search.
-- Implement camera filtering.
-- Implement film stock filtering.
-- Implement roll filtering.
-- Implement date filtering.
-- Implement color-based filtering.
-- Support combined filters and URL-based state.
-
-**Deliverable:** Searchable and filterable photography collection.
-
-### Phase 5 — Authentication and Privacy
-
-- Implement shared-password verification.
-- Implement signed session cookies.
-- Implement authentication middleware.
-- Implement rate limiting.
-- Implement private image delivery.
-- Enforce metadata authorization.
-- Test private photograph isolation.
-
-**Deliverable:** Secure friend-only photograph access.
-
-Private photographs shall not be made available through the deployed application before this phase is complete.
-
-### Phase 6 — Administrative Dashboard
-
-- Configure Cloudflare Access.
-- Implement React administrative dashboard.
-- Implement draft photograph inbox.
-- Implement metadata editing.
-- Implement bulk metadata assignment.
-- Implement publication management.
-- Implement visibility changes.
-- Implement photograph deletion.
-
-**Deliverable:** Complete photograph management workflow.
-
-### Phase 7 — Testing and Release
-
-- Conduct functional testing.
-- Conduct authentication and authorization testing.
-- Evaluate image quality.
-- Evaluate mobile performance.
-- Verify caching configuration.
-- Verify upload recovery.
-- Test backup and restoration procedures.
-- Configure production domain.
-- Deploy V1.
-
-**Deliverable:** Production-ready Film Archive V1.
-
----
+| Area | V1 implementation |
+|---|---|
+| Infrastructure | Public and admin Astro Workers, shared D1, two R2 buckets, and local development through Wrangler |
+| Ingestion | Local WebP generation, 256 px palettes, checksum deduplication and resumable cloud uploads |
+| Public archive | Gallery and Canister roll browsing, individual rolls and photos, responsive images, privacy notice and sitemap |
+| Search | Combined text, metadata and indexed OKLab color filters |
+| Friend access | Shared passphrase, signed seven-day cookie, rate limiting and protected private media |
+| Administration | Cloudflare Access, inbox, private previews, catalog, bulk edits, publication and retryable storage changes |
+| Verification | Production smoke checks on both Rolls views, color search, privacy and photo details. The testing requirements below remain the release checklist. |
 
 ## 15. Testing Requirements
 
@@ -1090,6 +962,7 @@ V1 shall be considered complete when:
 
 Potential extensions include:
 
+- Video ingestion and playback
 - Interactive 3D models of cameras owned by the administrator
 - Dedicated camera collection pages
 - Advanced film stock comparisons
