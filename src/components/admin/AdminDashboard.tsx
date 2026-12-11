@@ -11,7 +11,7 @@ const filters: { value: PhotoStatus; label: string }[] = [
     { value: 'failed', label: 'Failed' },
     { value: 'archived', label: 'Archived' },
 ];
-const emptyCatalog: Catalog = { cameras: [], filmStocks: [], rolls: [] };
+const emptyCatalog: Catalog = { cameras: [], filmStocks: [], rolls: [], people: [] };
 const uploadDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
 
 async function jsonRequest<T>(url: string, options?: RequestInit): Promise<T> {
@@ -56,6 +56,15 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
 }) {
     const uploaded = new Date(photo.uploaded_at.includes('T') ? photo.uploaded_at : photo.uploaded_at.replace(' ', 'T') + 'Z');
     const editable = !photo.storage_action && (photo.status === 'draft' || photo.status === 'published');
+    const [people, setPeople] = useState(photo.people);
+    const [person, setPerson] = useState('');
+
+    function addPerson() {
+        const name = person.trim();
+        if (!name) return;
+        setPeople((names) => names.includes(name) ? names : [...names, name]);
+        setPerson('');
+    }
     return (
         <section className="photo-editor" aria-label="Selected photo">
             {previewAvailable(photo) && (
@@ -95,6 +104,30 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
                                 <input type="checkbox" name="roll_thumbnail" defaultChecked={photo.roll_thumbnail === 1} />
                                 Use as roll thumbnail
                             </label>
+                            <div className="select-field">
+                                <label htmlFor="photo-person">People (optional)</label>
+                                <div className="actions">
+                                    <input id="photo-person" name="pending_person" list="photo-people-names"
+                                        placeholder="First and last name" maxLength={160} value={person}
+                                        onChange={(event) => setPerson(event.target.value)}
+                                        onKeyDown={(event) => {
+                                            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+                                            event.preventDefault();
+                                            addPerson();
+                                        }} />
+                                    <datalist id="photo-people-names">
+                                        {catalog.people.map((name) => <option key={name} value={name} />)}
+                                    </datalist>
+                                    <button type="button" onClick={addPerson} disabled={!person.trim()}>Add person</button>
+                                </div>
+                                {people.length > 0 && <ul>
+                                    {people.map((name) => <li key={name}>
+                                        <input type="hidden" name="person" value={name} />
+                                        {name} <button type="button" aria-label={`Remove ${name}`}
+                                            onClick={() => setPeople((names) => names.filter((item) => item !== name))}>Remove</button>
+                                    </li>)}
+                                </ul>}
+                            </div>
                             <div className="actions">
                                 <button type="submit" value="save">Save changes</button>
                                 {(photo.visibility === 'public' || photo.status === 'published' || allowPrivatePublication) && (
@@ -303,13 +336,21 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
         const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
         const action = submitter?.value;
         const path = photoPath(selected.id);
-        const fields = Object.fromEntries(new FormData(event.currentTarget));
+        const data = new FormData(event.currentTarget);
+        const pending = String(data.get('pending_person') ?? '').trim();
+        const people = data.getAll('person');
+        if (pending) people.push(pending);
+        data.delete('pending_person');
+        data.delete('person');
+        const fields = Object.fromEntries(data);
         void mutate(async () => {
             await writeJson(path, 'PATCH', {
                 ...fields,
                 frame_number: fields.frame_number === '' ? null : fields.frame_number,
                 roll_thumbnail: fields.roll_thumbnail === 'on',
+                people,
             });
+            setCatalogRevision((value) => value + 1);
             if (action === 'publish' || action === 'unpublish') {
                 await writeJson(`${path}/publication`, 'POST', { action });
             }
@@ -474,7 +515,7 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
                 {bulkPhotos.length > 0 ? (
                     <BulkEditor count={bulkPhotos.length} catalog={catalog} busy={busy || !catalogReady}
                         apply={applyBulkMetadata} publish={applyBulkPublication} createRoll={createBulkRoll} />
-                ) : selected && <PhotoEditor key={`${selected.id}:${selected.roll_id}:${catalogReady}`} photo={selected} catalog={catalog}
+                ) : selected && <PhotoEditor key={JSON.stringify([selected.id, selected.roll_id, selected.people, catalogReady])} photo={selected} catalog={catalog}
                     busy={busy || !catalogReady} onSave={savePhoto} onStorage={storageAction} allowPrivatePublication={allowPrivatePublication} />}
             </div>
             <CatalogEditor catalog={catalog} busy={busy} onCreate={createCatalogItem} onManage={manageCatalogItem} />

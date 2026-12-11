@@ -6,12 +6,14 @@ import type { Camera, FilmStock, Roll } from '../../../lib/admin/types';
 export const prerender = false;
 
 export const GET = adminApi(async () => {
-    const [cameras, filmStocks, rolls] = await Promise.all([
+    const [cameras, filmStocks, rolls, people] = await Promise.all([
         env.DB.prepare('SELECT id, manufacturer, model FROM cameras ORDER BY manufacturer, model, id').all<Camera>(),
         env.DB.prepare('SELECT id, manufacturer, name, iso FROM film_stocks ORDER BY manufacturer, name, iso, id').all<FilmStock>(),
         env.DB.prepare('SELECT id, name, camera_id, film_stock_id FROM rolls ORDER BY name, id').all<Roll>(),
+        env.DB.prepare('SELECT full_name FROM people ORDER BY normalized_name').all<{ full_name: string }>(),
     ]);
-    return adminJson({ cameras: cameras.results, filmStocks: filmStocks.results, rolls: rolls.results });
+    return adminJson({ cameras: cameras.results, filmStocks: filmStocks.results, rolls: rolls.results,
+        people: people.results.map(({ full_name }) => full_name) });
 });
 
 export const POST = adminApi(async ({ request }) => {

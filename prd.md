@@ -49,7 +49,7 @@ V1 will not require individual visitor accounts. Friends will authenticate using
 - Text-based search
 - Metadata-based filtering
 - Color-based filtering
-- Shared-password authentication
+- Shared-password authentication and friend-only people search
 - Public and private image storage
 - Local photograph ingestion pipeline
 - Administrative dashboard
@@ -172,6 +172,13 @@ Example:
 - Refreshing the page preserves URL-based filter state.
 - Filter options, counts and results do not reveal private metadata to unauthorized visitors.
 
+### FR-04A — People Tags and Friend Search
+
+- Administrators can optionally tag a photo with people. The photo editor accepts a first and last name in a single field, suggests existing names, and lets the administrator add or remove tags before saving.
+- The save handler reuses the same person record for names that differ only in case or equivalent normalized text. Photos can be saved and published without tags.
+- The gallery shows a searchable People dropdown after friend sign-in. Its options come from published photos available to friends. Selecting multiple people returns photos tagged with everyone selected and combines with the existing filters.
+- People filter links use person IDs. The Worker ignores those IDs on signed-out requests and excludes people names, tags, and suggestions from the signed-out response.
+
 ### FR-05 — Color Palette Extraction
 
 The local ingestion pipeline shall automatically extract dominant colors from each photograph.
@@ -261,6 +268,8 @@ Unauthenticated visitors shall not receive private:
 - Photograph counts
 
 Private photographs should appear naturally within the gallery after authentication.
+
+People tags remain restricted to friends and administrators, including tags attached to public photos. Friend gallery HTML contains the available names and is served with `Cache-Control: private, no-store`. The admin endpoints that return names require Cloudflare Access. Public titles and descriptions are separate from people tags.
 
 ### FR-09 — Administrative Dashboard
 
@@ -612,8 +621,11 @@ The color table has a unique key on photo and rank, and an index on `lab_l` for 
 - One film stock may be associated with many rolls.
 - One roll may contain many photographs.
 - One photograph may contain multiple dominant colors.
+- A photograph can have zero or more people tags. A person can be tagged in multiple photographs.
 
 Camera and film stock metadata shall be inherited through the photograph's associated roll.
+
+Migration `0009_photo_people.sql` adds `people` with a stable ID, full name, and unique normalized name, and `photo_people` with a composite primary key and an index on `(person_id, photo_id)`. Deleting a photo removes its tag associations.
 
 ### 8.7 Database Requirements
 
@@ -888,9 +900,9 @@ R2 shall not be treated as the sole archival backup.
 | Infrastructure | Public and admin Astro Workers, shared D1, two R2 buckets, and local development through Wrangler |
 | Ingestion | Local WebP generation, 256 px palettes, checksum deduplication and resumable cloud uploads |
 | Public archive | Gallery and Canister roll browsing, individual rolls and photos, responsive images, privacy notice and sitemap |
-| Search | Combined text, metadata and indexed OKLab color filters |
+| Search | Combined text, metadata, indexed OKLab color filters and friend-only people matching |
 | Friend access | Shared passphrase, signed seven-day cookie, rate limiting and protected private media |
-| Administration | Cloudflare Access, inbox, private previews, catalog, bulk edits, publication and retryable storage changes |
+| Administration | Cloudflare Access, inbox, private previews, catalog, optional people tags, bulk edits, publication and retryable storage changes |
 | Verification | Production smoke checks on both Rolls views, color search, privacy and photo details. The testing requirements below remain the release checklist. |
 
 ## 15. Testing Requirements

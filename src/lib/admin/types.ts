@@ -12,6 +12,7 @@ export type AdminPhoto = {
     roll_thumbnail: 0 | 1;
     uploaded_at: string;
     storage_action: 'public' | 'private' | 'delete' | null;
+    people: string[];
 };
 
 export type BulkResult = { id: string; outcome: 'updated' | 'skipped' | 'failed'; detail?: string };
@@ -20,5 +21,5 @@ export type Camera = { id: string; manufacturer: string; model: string };
 export type FilmStock = { id: string; manufacturer: string; name: string; iso: number };
 export type Roll = { id: string; name: string; camera_id: string; film_stock_id: string };
 
-export type Catalog = { cameras: Camera[]; filmStocks: FilmStock[]; rolls: Roll[] };
+export type Catalog = { cameras: Camera[]; filmStocks: FilmStock[]; rolls: Roll[]; people: string[] };
 export type PhotoPage = { photos: AdminPhoto[]; hasNext: boolean };

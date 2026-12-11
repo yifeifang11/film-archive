@@ -9,10 +9,12 @@ interface Props {
     filters: GalleryFilters;
     options: Awaited<ReturnType<typeof getPublicFilterOptions>>;
     sort: PhotoSort;
+    people?: { id: string; label: string }[];
 }
 
-const { filters, options, sort } = Astro.props;
+const { filters, options, sort, people } = Astro.props;
 const { color, ...otherFilters } = filters;
+const selectedPeople = people?.filter(({ id }) => filters.people?.includes(id)).length ?? 0;
 const selects = [
     { name: 'camera', label: 'Camera', options: options.cameras, empty: 'Any camera' },
     { name: 'film', label: 'Film stock', options: options.films, empty: 'Any film stock' },
@@ -50,6 +52,33 @@ const selects = [
                 placeholder="#8A2432" pattern="#?[0-9A-Fa-f]{6}" />
         </ColorPicker>
     </div>
+    {people && (
+        <div class="filter-field">
+            <span class="color-field-label" id="gallery-people-label">People</span>
+            <details class="people-filter" data-people-filter>
+                <summary class="people-trigger" aria-labelledby="gallery-people-label gallery-people-selection">
+                    <span id="gallery-people-selection" data-people-selection>
+                        {selectedPeople ? `${selectedPeople} selected` : 'Any people'}
+                    </span>
+                </summary>
+                <div class="people-options">
+                    {people.length ? <>
+                        <label for="gallery-people-search">Find people</label>
+                        <input id="gallery-people-search" type="search" autocomplete="off" />
+                        <fieldset>
+                            <legend>Match all selected people</legend>
+                            {people.map(({ id, label }) => (
+                                <label data-person-option>
+                                    <input type="checkbox" name="person" value={id} checked={filters.people?.includes(id)} />
+                                    <span>{label}</span>
+                                </label>
+                            ))}
+                        </fieldset>
+                    </> : <p>No people tagged yet.</p>}
+                </div>
+            </details>
+        </div>
+    )}
     <div class="filter-actions">
         <button type="submit">Apply filters</button>
         {Object.keys(filters).length > 0 && <a href={galleryHref('/gallery', sort)}>Clear filters</a>}
@@ -64,3 +93,72 @@ const selects = [
         <a href={galleryHref('/gallery', sort, 1, otherFilters)}>Clear color</a>
     </div>
 )}
+
+<script>
+    const picker = document.querySelector<HTMLDetailsElement>('[data-people-filter]');
+    const search = picker?.querySelector<HTMLInputElement>('input[type="search"]');
+    const options = Array.from(picker?.querySelectorAll<HTMLElement>('[data-person-option]') ?? []);
+    const selection = picker?.querySelector('[data-people-selection]');
+
+    function updateOptions() {
+        const query = search?.value.trim().toLocaleLowerCase() ?? '';
+        let count = 0;
+        for (const option of options) {
+            const checked = option.querySelector<HTMLInputElement>('input')?.checked;
+            if (checked) count++;
+            option.hidden = !checked && !option.textContent?.trim().toLocaleLowerCase().includes(query);
+        }
+        if (selection) selection.textContent = count ? `${count} selected` : 'Any people';
+    }
+
+    search?.addEventListener('input', updateOptions);
+    search?.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) event.preventDefault();
+    });
+    picker?.addEventListener('change', updateOptions);
+    picker?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !picker.open) return;
+        picker.open = false;
+        picker.querySelector('summary')?.focus();
+    });
+    document.addEventListener('pointerdown', (event) => {
+        if (picker?.open && event.target instanceof Node && !picker.contains(event.target)) picker.open = false;
+    });
+</script>
+
+<style>
+    .people-filter { position: relative; min-width: 0; }
+    .people-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        list-style: none;
+        cursor: pointer;
+    }
+    .people-trigger::-webkit-details-marker { display: none; }
+    .people-trigger::after {
+        content: '';
+        flex: 0 0 0.4rem;
+        height: 0.4rem;
+        border: solid currentColor;
+        border-width: 0 1px 1px 0;
+        transform: translateY(-15%) rotate(45deg);
+    }
+    .people-options {
+        position: absolute;
+        z-index: 5;
+        inset-block-start: calc(100% + 0.25rem);
+        inset-inline: 0;
+        display: grid;
+        gap: 0.35rem;
+        padding: 0.6rem;
+        border: 1px solid var(--line);
+        border-radius: 0.25rem;
+        background: #fffdf8;
+        box-shadow: 0 0.3rem 0.7rem #0002;
+    }
+    fieldset { min-width: 0; max-height: 12rem; margin: 0; padding: 0; border: 0; overflow: auto; }
+    fieldset label:not([hidden]) { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.25rem; }
+    fieldset input[type="checkbox"] { width: auto; min-height: auto; }
+</style>
