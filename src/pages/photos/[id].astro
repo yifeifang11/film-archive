@@ -16,7 +16,7 @@ if (!photo) return new Response('Not found.', { status: 404, headers: { 'Cache-C
 const rollPath = photo.roll_id ? `/rolls/${encodeURIComponent(photo.roll_id)}` : null;
 const fromRoll = Boolean(rollPath && Astro.url.searchParams.get('from') === 'roll');
 const { sort, page } = getGalleryParams(Astro.url, fromRoll ? 'oldest' : 'newest');
-const filters = fromRoll ? {} : getGalleryFilters(Astro.url.searchParams);
+const filters = fromRoll ? {} : getGalleryFilters(Astro.url.searchParams, Astro.locals.friend);
 const [{ results: palette }, [previous, next]] = await Promise.all([
     getPublicPalette(photo.id, Astro.locals.friend),
     getPublicNeighbors(photo, Astro.locals.friend),

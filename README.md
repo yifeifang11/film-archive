@@ -80,6 +80,10 @@ film stock before creating a roll, then assign draft photos to that roll. The
 dashboard supports private previews, catalog management, roll thumbnail
 selection, and publishing, unpublishing, or archiving photos.
 
+To tag a photo, enter a first and last name in the optional **People** field.
+Choose an existing suggestion or enter a new name, select **Add person**, and
+save the photo. You can remove individual tags in the same editor.
+
 Run a fresh `npm run build` before deploying the public Worker. The public build
 serves the archive and CLI ingestion.
 
@@ -144,6 +148,11 @@ distance is `0.05` and can be overridden with `COLOR_MATCH_DISTANCE`.
 12%) and defaults to zero.
 
 ## Friend access
+
+Signed-in friends can use the searchable **People** dropdown on `/gallery`.
+Selecting several people returns photos tagged with everyone selected. The
+filter combines with text, metadata, and color. The Worker serves people names
+only after friend sign-in or through the protected admin API.
 
 Choose a strong shared passphrase and save it in your password manager. In zsh
 or Bash, generate the password hash without typing the passphrase into shell history:

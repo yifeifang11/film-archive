@@ -1,8 +1,9 @@
 const filterKeys = ['q', 'camera', 'film', 'roll', 'fromDate', 'toDate', 'color'] as const;
-export type GalleryFilters = Partial<Record<typeof filterKeys[number], string>>;
+export type GalleryFilters = Partial<Record<typeof filterKeys[number], string>> & { people?: string[] };
 
-export function isGallerySearch(params: URLSearchParams) {
-    return Boolean(params.get('sort')?.trim()) || filterKeys.some((key) => Boolean(params.get(key)?.trim()));
+export function isGallerySearch(params: URLSearchParams, filters: GalleryFilters) {
+    return Boolean(params.get('sort')?.trim()) || Object.keys(filters).length > 0
+        || filterKeys.some((key) => Boolean(params.get(key)?.trim()));
 }
 
 const galleryColors = [
@@ -26,7 +27,7 @@ function isDate(value: string) {
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
-export function getGalleryFilters(params: URLSearchParams): GalleryFilters {
+export function getGalleryFilters(params: URLSearchParams, friend = false): GalleryFilters {
     const filters: GalleryFilters = {};
     for (const key of filterKeys) {
         const value = params.get(key)?.trim();
@@ -40,6 +41,11 @@ export function getGalleryFilters(params: URLSearchParams): GalleryFilters {
         }
         filters[key] = value;
     }
+    if (friend) {
+        const people = [...new Set(params.getAll('person').filter((id) =>
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)))];
+        if (people.length) filters.people = people;
+    }
     return filters;
 }
 
@@ -49,5 +55,6 @@ export function filterQuery(filters: GalleryFilters) {
         const value = filters[key];
         if (value) params.set(key, value);
     }
+    for (const id of filters.people ?? []) params.append('person', id);
     return params;
 }

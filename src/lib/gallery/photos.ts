@@ -76,7 +76,7 @@ function positiveFraction(value: string | undefined, fallback: number) {
     return parsed > 0 && parsed <= 1 ? parsed : fallback;
 }
 
-function photoFilters(filters: GalleryFilters) {
+function photoFilters(filters: GalleryFilters, friend: boolean) {
     const clauses: string[] = [];
     const values: (string | number)[] = [];
     const metadata = [
@@ -92,6 +92,15 @@ function photoFilters(filters: GalleryFilters) {
         clauses.push(clause);
         values.push(value);
     }
+    if (friend && filters.people?.length) {
+        clauses.push(`photos.id IN (
+            SELECT photo_id FROM photo_people
+            WHERE person_id IN (SELECT value FROM json_each(?))
+            GROUP BY photo_id HAVING count(*) = ?
+        )`);
+        const people = [...new Set(filters.people)];
+        values.push(JSON.stringify(people), people.length);
+    }
     return { sql: clauses.map((clause) => `AND ${clause}`).join('\n'), values };
 }
 
@@ -104,7 +113,7 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
     const lowerLightness = l - distance - Number.EPSILON;
     const upperLightness = l + distance + Number.EPSILON;
     const coverage = positiveFraction(env.COLOR_MIN_COVERAGE, 0);
-    const match = photoFilters(filters);
+    const match = photoFilters(filters, friend);
     return {
         sql: `WITH matches AS MATERIALIZED (
             SELECT photo_colors.photo_id, SUM(proportion ORDER BY photo_colors.rank) AS color_coverage
@@ -148,7 +157,7 @@ export async function listPublicPhotos(sort: PhotoSort, page: number, rollId?: s
         return { photos: results.slice(0, pageSize), hasNext: results.length > pageSize };
     }
     const order = sort === 'oldest' ? 'ASC' : 'DESC';
-    const match = photoFilters(filters);
+    const match = photoFilters(filters, friend);
     const result = await env.DB.prepare(`
         SELECT ${galleryColumns} FROM photos
         WHERE ${visiblePublished(friend)}
@@ -161,6 +170,20 @@ export async function listPublicPhotos(sort: PhotoSort, page: number, rollId?: s
 }
 
 type Facet = { id: string; label: string };
+
+export async function getFriendPeopleOptions(friend: boolean) {
+    if (!friend) return undefined;
+    const { results } = await env.DB.prepare(`
+        SELECT people.id, full_name AS label FROM people
+        WHERE EXISTS (
+            SELECT 1 FROM photo_people
+            JOIN photos ON photos.id = photo_people.photo_id
+            WHERE photo_people.person_id = people.id AND ${visiblePublished(friend)}
+        )
+        ORDER BY normalized_name, people.id
+    `).all<Facet>();
+    return results;
+}
 
 export async function getPublicFilterOptions(friend = false) {
     const { results } = await env.DB.prepare(`

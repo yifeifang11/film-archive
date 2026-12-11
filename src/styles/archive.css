@@ -52,8 +52,7 @@ img { display: block; }
 .gallery-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.8rem 1rem; }
 .filter-field { display: grid; gap: 0.3rem; min-width: 0; }
 .filter-field label { font-size: 0.8rem; font-weight: 620; }
-.filter-field :is(input, select) { min-width: 0; min-height: 2.5rem; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.25rem; color: var(--ink); background: #fffdf8; font: inherit; }
-.filter-field :is(input, select) { width: 100%; }
+.filter-field :is(input, select, .people-trigger) { min-width: 0; min-height: 2.5rem; width: 100%; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.25rem; color: var(--ink); background: #fffdf8; font: inherit; }
 .gallery-filters .filter-field:has(input[type="date"]) { grid-template-columns: minmax(0, 1fr); }
 /* Stretch the date input through the grid instead of using a padded 100% width on iOS. */
 .gallery-filters input[type="date"] { width: auto; justify-self: stretch; }
@@ -82,7 +81,7 @@ img { display: block; }
 .color-filter-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.8rem; margin: 1.4rem 0 1rem; font-size: 0.85rem; }
 .color-filter-summary .swatch { width: 1.35rem; }
 .color-filter-order { color: var(--muted); }
-.gallery-filters :is(button, input, select):focus-visible, .friend-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.gallery-filters :is(button, input, select, summary):focus-visible, .friend-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .color-field-label { font-size: 0.8rem; font-weight: 620; }
 .color-picker { position: relative; }
 .color-picker summary { display: flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; padding: 0.45rem 0.75rem; border: 1px solid var(--line); border-radius: 0.25rem; background: #fffdf8; cursor: pointer; }
