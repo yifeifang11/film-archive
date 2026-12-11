@@ -25,8 +25,17 @@
 .archive-main:has(.roll-views) { padding-block-end: max(3.25rem, env(safe-area-inset-bottom, 0px)); }
 @media (max-width: 47.999rem) {
     .roll-views {
-        inset-inline: 50% auto;
-        translate: -50% 0;
+        position: sticky;
+        inset-inline-end: auto;
+        inset-block-end: calc(0.15rem + env(safe-area-inset-bottom, 0px));
+        order: 1;
+        align-self: center;
+        margin-block-start: auto;
+    }
+    .archive-main:has(.roll-views) {
+        display: flex;
+        flex-direction: column;
+        padding-block-end: 0.15rem;
     }
     .canister-scene { --canister-scale: 0.78; --film-strip-scale: 0.77; }
 }

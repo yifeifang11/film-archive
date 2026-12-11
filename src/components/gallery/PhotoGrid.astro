@@ -4,10 +4,10 @@ import { galleryHref, photoHref } from '../../lib/gallery/links';
 import type { PhotoSort } from '../../lib/gallery/links';
 import type { GalleryFilters } from '../../lib/gallery/filters';
 import { photoLabel } from '../../lib/gallery/photos';
-import type { GalleryPhoto } from '../../lib/gallery/photos';
+import type { GridPhoto } from '../../lib/gallery/photos';
 
 interface Props {
-    photos: GalleryPhoto[];
+    photos: GridPhoto[];
     sort: PhotoSort;
     page?: number;
     hasNext?: boolean;

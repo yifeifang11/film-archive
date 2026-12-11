@@ -3,19 +3,22 @@ import { toOklab } from '../oklab';
 import type { GalleryFilters } from './filters';
 import type { PhotoSort } from './links';
 
-export type GalleryPhoto = {
+export type GridPhoto = {
     id: string;
     visibility: 'public' | 'private';
     title: string | null;
     description: string | null;
-    date_taken: string | null;
     frame_number: string | null;
-    roll_id: string | null;
     width: number;
     height: number;
     small_key: string;
     medium_key: string;
     large_key: string;
+};
+
+export type GalleryPhoto = GridPhoto & {
+    date_taken: string | null;
+    roll_id: string | null;
     sort_date: string;
 };
 
@@ -45,12 +48,10 @@ const frameSort = [
     '-COALESCE(length(photos.frame_number), 0)',
     'photos.id',
 ];
-const photoIdentityColumns = 'photos.id, photos.visibility, photos.title, photos.description, photos.date_taken, photos.frame_number';
-const photoImageColumns = `photos.width, photos.height,
-        photos.small_key, photos.medium_key, photos.large_key, ${sortDate} AS sort_date`;
-const galleryColumns = `${photoIdentityColumns}, photos.roll_id, ${photoImageColumns}`;
-const photoColumns = `${photoIdentityColumns},
-        photos.roll_id, rolls.name AS roll_name, ${photoImageColumns},
+const gridColumns = `photos.id, photos.visibility, photos.title, photos.description, photos.frame_number,
+        photos.width, photos.height, photos.small_key, photos.medium_key, photos.large_key`;
+const galleryColumns = `${gridColumns}, photos.date_taken, photos.roll_id, ${sortDate} AS sort_date`;
+const photoColumns = `${galleryColumns}, rolls.name AS roll_name,
         cameras.manufacturer || ' ' || cameras.model AS camera,
         film_stocks.manufacturer || ' ' || film_stocks.name AS film_stock,
         film_stocks.format AS film_format`;
@@ -61,7 +62,6 @@ const photoFrom = (friend: boolean) => `
     LEFT JOIN film_stocks ON rolls.film_stock_id = film_stocks.id
     WHERE ${visiblePublished(friend)}
 `;
-const photoSelect = (friend: boolean) => `SELECT ${photoColumns} ${photoFrom(friend)}`;
 const colorOrder = 'color_coverage DESC, sort_date DESC, id DESC';
 
 export function getGalleryParams(url: URL, defaultSort: PhotoSort = 'newest') {
@@ -99,7 +99,7 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
     const { lab_l: l, lab_a: a, lab_b: b } = toOklab(
         parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16),
     );
-    const distance = positiveFraction(env.COLOR_MATCH_DISTANCE, 0.12);
+    const distance = positiveFraction(env.COLOR_MATCH_DISTANCE, 0.05);
     // Allow for floating-point rounding at the bounds. The exact distance test still decides matches.
     const lowerLightness = l - distance - Number.EPSILON;
     const upperLightness = l + distance + Number.EPSILON;
@@ -131,10 +131,10 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
 
 export async function listPublicRollPhotos(rollId: string, friend = false) {
     const { results } = await env.DB.prepare(`
-        ${photoSelect(friend)}
-        AND photos.roll_id = ?
+        SELECT ${gridColumns} FROM photos
+        WHERE ${visiblePublished(friend)} AND photos.roll_id = ?
         ORDER BY ${frameSort.join(', ')}
-    `).bind(rollId).all<PublicPhoto>();
+    `).bind(rollId).all<GridPhoto>();
     return results;
 }
 

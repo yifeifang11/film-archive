@@ -1,6 +1,7 @@
 const hoverDelay = 1000;
 const shuffleDuration = 460;
 const cyclePause = 760;
+const scrollIdleDelay = 200;
 const handoff = 0.52;
 const naturalEase = 'cubic-bezier(0.45, 0, 0.24, 1)';
 const openClip = 'inset(-16px)';
@@ -60,18 +61,24 @@ export function startRollShuffle(stack: HTMLElement, reducedMotion: MediaQueryLi
 
     let hovered = false;
     let hoveredAt = 0;
+    let touchId: number | undefined;
+    let scrolling = false;
+    let scrollTimer: number | undefined;
     let timer: number | undefined;
     let moving = false;
     const timing = { duration: shuffleDuration, fill: 'both' } as const;
 
+    const touchActive = () => touchId !== undefined || scrolling;
+
     function schedule(delay = 0) {
-        if (!hovered || moving || reducedMotion.matches) return;
+        if ((!hovered && !touchActive()) || moving || reducedMotion.matches) return;
         window.clearTimeout(timer);
-        timer = window.setTimeout(shuffle, Math.max(delay, hoveredAt + hoverDelay - performance.now()));
+        const wait = touchActive() ? delay : Math.max(delay, hoveredAt + hoverDelay - performance.now());
+        timer = window.setTimeout(() => void shuffle(), wait);
     }
 
     async function shuffle() {
-        if (!hovered || moving || reducedMotion.matches) return;
+        if ((!hovered && !touchActive()) || moving || reducedMotion.matches) return;
         moving = true;
         stack.dataset.shuffling = '';
         const [front, ...behind] = photos;
@@ -106,16 +113,47 @@ export function startRollShuffle(stack: HTMLElement, reducedMotion: MediaQueryLi
         schedule(cyclePause);
     }
 
+    function stopScrolling() {
+        scrolling = false;
+        window.clearTimeout(scrollTimer);
+        if (touchId === undefined) window.removeEventListener('scroll', trackScroll);
+        if (!hovered && !touchActive()) window.clearTimeout(timer);
+    }
+
+    function trackScroll() {
+        scrolling = true;
+        window.clearTimeout(scrollTimer);
+        scrollTimer = window.setTimeout(stopScrolling, scrollIdleDelay);
+    }
+
+    stack.addEventListener('touchstart', (event) => {
+        if (event.touches.length !== 1) return;
+        stopScrolling();
+        touchId = event.changedTouches[0].identifier;
+        window.addEventListener('scroll', trackScroll, { passive: true });
+        void shuffle();
+    }, { passive: true });
     stack.addEventListener('pointerenter', (event) => {
         if (event.pointerType === 'touch') return;
         hovered = true;
         hoveredAt = performance.now();
         schedule();
     });
-    const stop = () => {
+    const stopHover = (event: PointerEvent) => {
+        if (event.pointerType === 'touch') return;
         hovered = false;
-        window.clearTimeout(timer);
+        if (!touchActive()) window.clearTimeout(timer);
     };
-    stack.addEventListener('pointerleave', stop);
-    stack.addEventListener('pointercancel', stop);
+    const stopTouch = (event: TouchEvent) => {
+        if (touchId === undefined || !Array.from(event.changedTouches).some(({ identifier }) => identifier === touchId)) return;
+        touchId = undefined;
+        if (scrolling) return;
+        window.removeEventListener('scroll', trackScroll);
+        window.clearTimeout(timer);
+        schedule();
+    };
+    stack.addEventListener('pointerleave', stopHover);
+    stack.addEventListener('pointercancel', stopHover);
+    stack.addEventListener('touchend', stopTouch, { passive: true });
+    stack.addEventListener('touchcancel', stopTouch, { passive: true });
 }
