@@ -12,14 +12,16 @@ function seek(position: ClipPosition, direction: 'older' | 'newer') {
     };
 }
 
+export const pageSize = 24;
+
 export async function listClips(db: D1Database, friend: boolean, after?: ClipPosition) {
     const cursor = after ? seek(after, 'older') : { clause: '', values: [] };
     const { results } = await db.prepare(`
-        SELECT id, captured_date, captured_time, visibility, poster_key, preview_key
+        SELECT id, captured_date, captured_time, visibility, width, height, poster_key, preview_key, poster_timestamp_ms
         FROM clips WHERE ${published(friend)} ${cursor.clause}
-        ORDER BY captured_date DESC, sort_time DESC, id DESC LIMIT 25
+        ORDER BY captured_date DESC, sort_time DESC, id DESC LIMIT ${pageSize + 1}
     `).bind(...cursor.values).all<ClipCard>();
-    return { clips: results.slice(0, 24), hasNext: results.length > 24 };
+    return { clips: results.slice(0, pageSize), hasNext: results.length > pageSize };
 }
 
 export function findClip(db: D1Database, id: string, friend: boolean) {
@@ -41,11 +43,11 @@ export async function clipPeople(db: D1Database, id: string, friend: boolean) {
     return results.map(row => row.full_name);
 }
 
-export function clipNeighbor(db: D1Database, friend: boolean, position: ClipPosition, direction: 'older' | 'newer') {
+export function clipNeighbor(db: D1Database, friend: boolean, position: ClipPosition, direction: 'older' | 'newer', offset = 0) {
     const cursor = seek(position, direction);
     const order = direction === 'older' ? 'DESC' : 'ASC';
     return db.prepare(`
         SELECT id FROM clips WHERE ${published(friend)} ${cursor.clause}
-        ORDER BY captured_date ${order}, sort_time ${order}, id ${order} LIMIT 1
-    `).bind(...cursor.values).first<string>('id');
+        ORDER BY captured_date ${order}, sort_time ${order}, id ${order} LIMIT 1 OFFSET ?
+    `).bind(...cursor.values, offset).first<string>('id');
 }

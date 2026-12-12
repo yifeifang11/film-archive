@@ -1,3 +1,4 @@
+import { peopleJson } from '../../../../../lib/admin/people';
 import { env } from 'cloudflare:workers';
 import { adminApi, AdminError, adminJson } from '../../../../../lib/admin/access';
 import { integer, optionalDate, optionalText, readAdminForm } from '../../../../../lib/admin/input';
@@ -42,17 +43,7 @@ export const PATCH = adminApi(async ({ request, params }) => {
 
     const statements = [update];
     if ('people' in body) {
-        if (!Array.isArray(body.people) || body.people.length > 100) {
-            throw new AdminError(400, 'Provide up to 100 people per photo.');
-        }
-        const people = new Map<string, { id: string; name: string; normalized: string }>();
-        for (const value of body.people) {
-            const name = optionalText(value, 'Full name', 160)?.replace(/\s+/g, ' ');
-            if (!name?.includes(' ')) throw new AdminError(400, 'Enter a first and last name for each person.');
-            const normalized = name.normalize('NFKC').toLowerCase();
-            people.set(normalized, { id: crypto.randomUUID(), name, normalized });
-        }
-        const names = JSON.stringify([...people.values()]);
+        const names = peopleJson(body.people, 'photo');
         const photoExists = `EXISTS (SELECT 1 FROM photos WHERE id = ? AND ${editablePhoto})`;
         statements.push(
             env.DB.prepare(`

@@ -1,4 +1,4 @@
-import { AdminError } from './access';
+import { AdminError } from './error.ts';
 
 export async function readAdminForm(request: Request) {
     if (request.headers.get('Content-Type')?.split(';', 1)[0].trim().toLowerCase() !== 'application/json') {

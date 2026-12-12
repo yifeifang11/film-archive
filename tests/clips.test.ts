@@ -106,6 +106,8 @@ test('authorized projections, keyset pages, neighbors, assets, catalog and revis
     assert.ok(first.hasNext);
     const second = await listClips(db,false,first.clips.at(-1));
     assert.equal(second.hasNext,false);
+    assert.equal(await clipNeighbor(db,false,first.clips[23],'newer',23),null);
+    assert.equal(await clipNeighbor(db,false,second.clips[0],'newer',23),first.clips[0].id);
     assert.equal(new Set([...first.clips,...second.clips].map(c=>c.id)).size,26);
 });
 

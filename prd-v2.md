@@ -985,7 +985,7 @@ V2 extends the personal archive with exactly seven-second excerpts selected from
 - Separate public and private clip R2 buckets, in addition to the two existing photo buckets.
 - Dedicated Clips admin inbox/editor, automatic source metadata, editable description, camera, capture timestamp, people tags, poster selection and publication management.
 - `/clips` navigation entry and month-grouped archive; static posters initially, silent looping hover previews, direct navigation on touch; no visible per-clip metadata in the index.
-- `/clips/:id` dedicated page with full-quality manual playback and sound available, selected poster, date/time, camera and optional description; resolution and frame rate are stored but not publicly displayed.
+- `/clips/:id` dedicated page with full-quality autoplay with sound when allowed, selected poster, date/time, camera and optional description; resolution and frame rate are stored but not publicly displayed.
 - Friends can see published private clips alongside public clips. People tags remain friends/admin-only, even on public clips.
 - Deferred: unified photo/clip search, clip color palettes and color filtering, final visual styling, 3D camera models, browser uploads of original recordings, visitor accounts, adaptive streaming and additional video quality variants. Keep data suitable for future unified search, but do not alter `/gallery` or implement mixed-media filters in V2.
 
@@ -1048,7 +1048,7 @@ On hover-capable pointer devices, start silent preview on intentional hover (sho
 
 `/clips/:id` is a stable SSR route. Show selected poster, full-quality video, capture date, capture time if known, camera if known and optional description. No public resolution, frame-rate, bitrate, codec, source filename, trim offset or encoding details. People tags are available only to authorized friends/admin; no leakage through public HTML, JSON, sharing metadata or suggestions. No roll or film stock association. Visible clip numbering/title is not required.
 
-Use native HTML video controls initially, inline mobile playback (`playsinline`), manual play, sound available when present, pause, seek, replay and fullscreen where supported. No default autoplay, loop or automatic next clip; optional replay/loop control may be considered later. Use `preload=none` and defer full source attachment if necessary to prevent unsolicited full downloads; poster remains until playback. Provide accessible controls and textual context/description when available; review meaningful speech/audio accessibility before publication. Previous/next navigate authorized published clips in deterministic chronological archive order; return to originating Clips page and pagination state. Missing/unauthorized/unpublished clips return an appropriate non-disclosing response. Public clip page canonical and share metadata use public poster; friend/private pages are noindex and no-store.
+Attempt to play the full clip once with sound inline (`playsinline`), with the poster visible until playback. Show a thin yellow progress bar on a light gray track. Reveal play/pause on the left and sound and fullscreen controls on the right beneath the track on hover. Support keyboard, touch, seeking, replay and manual play if autoplay is blocked. Keep playback stopped until user interaction if sound is blocked. Do not loop or advance automatically. Provide accessible controls and textual context/description when available; review meaningful speech/audio accessibility before publication. Previous/next navigate authorized published clips in deterministic chronological archive order; return to originating Clips page and pagination state. Missing/unauthorized/unpublished clips return an appropriate non-disclosing response. Public clip page canonical and share metadata use public poster; friend/private pages are noindex and no-store.
 
 ### 18.7 Storage, delivery, security and cache requirements
 
@@ -1108,7 +1108,7 @@ Routes are proposals, not existing endpoints. Follow current public/admin Worker
 
 ## 19. V2 Implementation Plan — ordered Codex work packages
 
-Implement one phase at a time. Before changing code, inspect the repository, current migrations, upload workflow, media routes, auth helpers, cache invalidation, deployment environments and tests. Treat sections 1–17 as the supplied V1 baseline, not as independent proof of repository state. Report discrepancies and reconcile them before modifying affected components. Keep V1 working throughout; use local/staging fixtures before production. Each phase should end with a focused change set, tests, a summary of files/migrations/configuration changed, commands to reproduce verification, and known limitations. Do not deploy to production or run destructive data operations without administrator approval. Do not implement deferred features just because the schema permits them.
+Implement one phase at a time. Before changing code, inspect the repository, current migrations, upload workflow, media routes, auth helpers, cache invalidation, deployment environments and tests. Treat sections 1–17 as the supplied V1 baseline, not as independent proof of repository state. Report discrepancies and reconcile them before modifying affected components. Keep V1 working throughout; use local/staging fixtures before production. End each phase with a concise summary of functionality, relevant changes, verification commands and results, and remaining issues or deferred checks. Do not deploy to production or run destructive data operations without administrator approval. Do not implement deferred features just because the schema permits them.
 
 | Phase | Work package | Depends on | Completion gate |
 |---|---|---|---|
@@ -1118,16 +1118,25 @@ Implement one phase at a time. Before changing code, inspect the repository, cur
 | 3 | Local visual selector | 2 | Local playback, fixed seven-second selection, per-selection visibility, multiple queued excerpts, persisted queue, dry run, invoke existing processing CLI logic |
 | 4 | Protected media delivery and publication operations | 1–2 | GET/HEAD/range support, admin draft media, public/private authorization, versioned caching and recoverable visibility/publication/delete operations; security tests pass |
 | 5 | Clips admin editor | 3–4 | Inbox, metadata corrections, shared camera/people catalogue, browser poster selection, publication and visibility management; no Worker transcoding |
-| 6 | Public/friend archive and detail functionality | 4–5 | `/clips` and `/clips/:id`, month grouping, static posters, one lazy looping hover preview, mobile direct navigation, full manual playback, access-safe navigation |
+| 6 | Public/friend archive and detail functionality | 4–5 | `/clips` and `/clips/:id`, month grouping, static posters, one lazy looping hover preview, mobile direct navigation, audible autoplay attempt with playback controls, access-safe navigation |
 | 7 | Integration and release hardening | 1–6 | Sitemap/sharing/privacy, accessibility, measured D1/R2/Worker usage, regression/security checks, local/staging smoke tests and documented deployment/rollback |
 
 Phase 2 should expose a non-interactive processing path even though the approved selection workflow is visual; this makes Phase 3 a thin interface over independently testable processing code. Phase 4 should be implemented before opening any anonymous video route. Keep unpublished assets protected throughout. Phase 6 may use minimal functional styling consistent with existing shared components; final visual design is explicitly deferred. A phase is not complete merely because its UI renders; verify the completion gate and relevant tests below. If a gate fails, fix it before proceeding or document an explicit approved exception.
+
+**Risk-based phase verification**
+
+- Verify the changed behavior and affected dependencies against the phase gate. Preserve useful automated tests and reuse them before writing temporary scripts. Rerun passing checks only when changes could affect them. Reuse encoded fixtures while processing is unchanged. Keep output short and inspect detailed logs on failure.
+- Thoroughly exercise affected authentication, authorization, private media, publication, destructive operations, storage consistency and data loss risks in the phase that changes them.
+- Leave visual review to the owner during styling. Briefly record noncritical checks deferred to Phase 7, including broader browser and mobile coverage. Keep implementation within approved scope and avoid speculative safeguards for low-risk cases.
+- Reserve full regression runs for major integration milestones and final predeployment verification.
 
 ### 19.1 Deployment and migration sequence
 
 Provision the two non-public clip buckets and scoped credentials; configure local/staging bindings first. Apply additive D1 migrations locally and verify against representative V1 data. Test public/admin Worker builds and environment-specific routing. Prepare production binding and migration instructions, including backup/export and a non-destructive rollback plan. Deploy compatible backend changes before exposing navigation; verify public and private media access before publishing sample clips. Keep existing photo buckets and URLs unchanged. Rollback should disable new routes/navigation or restore compatible Worker builds without deleting originals or clip records; do not automatically reverse destructive migrations. Confirm production configuration and release with owner approval.
 
 ## 20. V2 acceptance and regression checklist
+
+Use this cumulative release checklist to select affected tests during development. Review all areas at final integration.
 
 | Area / test | Expected result |
 |---|---|
@@ -1146,7 +1155,7 @@ Provision the two non-public clip buckets and scoped credentials; configure loca
 | Friend index | Published private clips integrated; no drafts; no signed-out private month/count leakage |
 | Hover | Preview requested only after hover, silent and loops; only one active; exit restores poster; rapid pointer changes safe |
 | Touch/keyboard/reduced motion | Direct navigation, keyboard accessible, no automatic previews under reduced motion |
-| Detail | Full-quality manual inline playback, sound available, correct poster and date/time/camera/description; no public technical specs |
+| Detail | Full-quality inline autoplay with sound when allowed, otherwise wait for Play, correct poster and date/time/camera/description; no public technical specs |
 | Navigation | Previous/next and return preserve authorized ordering and origin state |
 | People privacy | Signed-out HTML/JSON/metadata/options contain no tags, including tags on public clips |
 | Range delivery | Valid GET/HEAD/206 and 416 behavior, correct bytes/headers; seek/replay works on representative browsers |
@@ -1161,7 +1170,7 @@ Provision the two non-public clip buckets and scoped credentials; configure loca
 
 ## 21. V2 Definition of Done
 
-V2 is complete when the administrator can select multiple seven-second excerpts locally, assign visibility independently, ingest resumable drafts with automatically extracted metadata, curate posters/descriptions/people in the existing protected dashboard, and publish authorized clips to the month-grouped `/clips` archive. Static browsing, silent looping hover previews and manual full-quality detail playback work on supported desktop/mobile browsers. Public/private/draft asset and metadata isolation is verified, including range delivery, publication and visibility changes. V1 remains functional, storage and database usage have been measured, and production deployment and recovery procedures are documented. Unified search, clip color palettes and final styling are not release blockers.
+V2 is complete when the administrator can select multiple seven-second excerpts locally, assign visibility independently, ingest resumable drafts with automatically extracted metadata, curate posters/descriptions/people in the existing protected dashboard, and publish authorized clips to the month-grouped `/clips` archive. Static browsing, silent looping hover previews and full-quality detail playback with sound when allowed work on supported desktop/mobile browsers. Public/private/draft asset and metadata isolation is verified, including range delivery, publication and visibility changes. V1 remains functional, storage and database usage have been measured, and production deployment and recovery procedures are documented. Unified search, clip color palettes and final styling are not release blockers.
 
 ## 22. Future development (after V2 Clips)
 

@@ -13,7 +13,8 @@
     "generate-types": "wrangler types",
     "upload": "node scripts/upload.ts",
     "test": "node --test tests/*.test.ts",
-    "upload:clips": "node scripts/upload-clips.ts"
+    "upload:clips": "node scripts/upload-clips.ts",
+    "test:clip-worker": "npm run build && node --test tests/clip-worker.integration.ts"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.9",
@@ -32,6 +33,7 @@
     "@aws-sdk/client-s3": "^3.1181.0",
     "@types/matter-js": "^0.20.2",
     "extract-colors": "^4.2.1",
+    "miniflare": "5.20261123.1-beta",
     "sharp": "^0.35.6"
   }
 }

@@ -13,7 +13,7 @@ export async function processSelection(source: string, selection: Selection, wor
     }
     const root = join(work, selection.checksum, String(selection.startFrame), encoding);
     await mkdir(root,{ recursive:true, mode:0o700 });
-    const state = join(root,client ? 'upload.json' : 'local.json');
+    const state = join(root,client?.local ? 'import.json' : client ? 'upload.json' : 'local.json');
     const checkpoint = async (status: string, extra: Record<string,unknown> = {}) => {
         const temp = join(root,randomUUID() + '.tmp');
         await writeFile(temp,JSON.stringify({ selection, relativePath:selection.filename, durationMs:7000,

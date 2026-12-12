@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip selector · 7 seconds</title>
+<link rel="stylesheet" href="/selector.css">
+<script type="module" src="/selector.js"></script>
+</head>
+<body>
+<header>
+    <strong><span class="mark" aria-hidden="true">7</span>7 seconds</strong>
+    <h1>Clip selector</h1>
+    <span id="mode">Local only</span>
+</header>
+<main>
+    <section aria-label="Select an excerpt">
+        <div class="source">
+            <label for="source">Recording</label>
+            <select id="source"></select>
+        </div>
+        <div class="screen">
+            <video id="player" controls playsinline preload="metadata" aria-label="Original recording"></video>
+        </div>
+        <div class="metadata"><span id="camera"></span><span id="duration"></span></div>
+        <fieldset id="editor" disabled>
+            <div class="row">
+                <label for="timeline">Seven-second selection</label>
+                <button id="mark">Start at playhead</button>
+            </div>
+            <div class="track">
+                <div class="rail"><div id="window"></div></div>
+                <input type="range" min="0" max="0" step="1" value="0" id="timeline">
+            </div>
+            <div class="row controls">
+                <button id="back" aria-label="One frame earlier" title="One frame earlier">−1</button>
+                <output id="times" for="timeline"></output>
+                <button id="next" aria-label="One frame later" title="One frame later">+1</button>
+                <span id="frame"></span>
+                <button id="replay">▶ Replay 7s</button>
+            </div>
+            <div class="row choose">
+                <span>Visibility</span>
+                <label><input type="radio" name="visibility" value="private"> Private</label>
+                <label><input type="radio" name="visibility" value="public"> Public</label>
+                <button id="cancel" hidden>Cancel</button>
+                <button id="save" class="accent" disabled>+ Add to queue</button>
+            </div>
+        </fieldset>
+    </section>
+    <aside>
+        <div class="row"><h2>Queue <span id="count">0</span></h2><span class="muted">Saved locally</span></div>
+        <ol id="list"></ol>
+        <div id="empty">
+            <div class="film" aria-hidden="true"></div>
+            <h3>No clips queued</h3>
+            <p>Scrub to a moment, set the start and choose who can see it.</p>
+        </div>
+        <button id="review" class="dark" disabled>Review selections →</button>
+        <p id="notice" role="status"></p>
+    </aside>
+</main>
+<dialog id="summary" aria-labelledby="title">
+    <h2 id="title">Review selections</h2>
+    <p id="totals"></p>
+    <ol id="plan"></ol>
+    <p>Dry run complete. Processing creates local files. No originals are uploaded.</p>
+    <div class="row">
+        <button id="close">Back</button>
+        <button id="process" class="accent">Process locally</button>
+        <button id="import" class="dark" hidden>Import local drafts</button>
+        <button id="push" class="dark" hidden>Upload drafts</button>
+    </div>
+</dialog>
+</body>
+</html>

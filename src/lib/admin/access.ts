@@ -1,3 +1,4 @@
+import { AdminError } from './error';
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -47,11 +48,7 @@ export async function hasAdminAccess(request: Request) {
     }
 }
 
-export class AdminError extends Error {
-    constructor(public readonly status: number, message: string) {
-        super(message);
-    }
-}
+export { AdminError };
 
 export function adminJson(body: unknown, status = 200) {
     return Response.json(body, { status, headers: adminHeaders });
@@ -62,7 +59,7 @@ export function adminApi(handler: APIRoute): APIRoute {
         const { request, url } = context;
         if (!isAdminHost(url)) return adminJson({ error: 'Not found.' }, 404);
         if (!await hasAdminAccess(request)) return adminJson({ error: 'Access denied.' }, 403);
-        if (request.method !== 'GET' && request.headers.get('Origin') !== url.origin) {
+        if (request.method !== 'GET' && request.method !== 'HEAD' && request.headers.get('Origin') !== url.origin) {
             return adminJson({ error: 'Invalid request origin.' }, 403);
         }
 

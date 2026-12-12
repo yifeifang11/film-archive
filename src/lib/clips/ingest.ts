@@ -1,3 +1,4 @@
+import { matches } from './verify.ts';
 import { clipAssetKey } from './assets.ts';
 import { captureTime, encoding, mime, validStart, variants, type Manifest, type Selection } from './selection.ts';
 import type { ClipStatus, ClipVisibility } from './types';
@@ -59,21 +60,6 @@ async function reserve(db: D1Database, s: Selection) {
         s.recordedAt,s.timezone,estimated ? 'ExifTool:DateTimeOriginal' : s.recordedAt ? 'ambiguous' : 'missing',
         estimated,estimated?.slice(0,10) ?? null,estimated?.slice(11,19) ?? null,encoding,
         ...variants.map(v => clipAssetKey(id,encoding,v))).run();
-}
-
-async function matches(bucket: R2Bucket, key: string, type: string, expected: Manifest['full']) {
-    const object = await bucket.head(key);
-    if (!object || object.size !== expected.bytes || object.httpMetadata?.contentType !== type) return false;
-    let hash = object.checksums.sha256;
-    if (!hash) {
-        // Some S3 writes expose only an ETag. Verify the actual stream in that case.
-        const data = await bucket.get(key, { onlyIf: { etagMatches: object.etag } });
-        if (!data || !('body' in data)) return false;
-        const stream = new crypto.DigestStream('SHA-256');
-        await data.body.pipeTo(stream);
-        hash = await stream.digest;
-    }
-    return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('') === expected.checksum;
 }
 
 async function ingest(env: Bindings, body: Record<string,unknown>, s: Selection) {

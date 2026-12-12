@@ -8,6 +8,7 @@ import { encoding, mime, type Manifest, type Reservation, type Selection } from 
 import type { ClipAsset } from '../../src/lib/clips/types.ts';
 
 export interface ClipClient {
+    local?: boolean;
     request(selection: Selection, final?: { id: string; assets: Manifest }): Promise<Reservation>;
     put(reservation: Reservation, variant: ClipAsset, path: string, expected: Manifest[ClipAsset]): Promise<void>;
 }

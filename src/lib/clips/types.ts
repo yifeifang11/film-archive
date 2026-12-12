@@ -8,12 +8,15 @@ export type ClipPosition = {
 };
 
 export type ClipCard = ClipPosition & {
+    width: number;
+    height: number;
     visibility: ClipVisibility;
     poster_key: string;
     preview_key: string;
+    poster_timestamp_ms: number;
 };
 
-export type ClipDetail = Omit<ClipCard, 'preview_key'> & {
+export type ClipDetail = Omit<ClipCard, 'preview_key' | 'poster_timestamp_ms' | 'width' | 'height'> & {
     full_key: string;
     description: string | null;
     camera: string | null;
