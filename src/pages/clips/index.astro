@@ -1,0 +1,169 @@
+---
+import { env } from 'cloudflare:workers';
+import { createClipLayout } from '../../components/gallery/clipLayout';
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import { isPublicWorker } from '../../lib/gallery/photos';
+import { mediaPath, validSegment } from '../../lib/clips/assets';
+import { clipNeighbor, findClip, listClips, pageSize } from '../../lib/clips/queries';
+
+export const prerender = false;
+const { friend } = Astro.locals;
+const cursor = Astro.url.searchParams.get('after');
+if (!isPublicWorker()) return new Response('Not found.', { status: 404 });
+Astro.response.headers.set('Cache-Control', 'no-store');
+const after = cursor && validSegment(cursor) ? await findClip(env.DB, cursor, friend) : null;
+const [{ clips, hasNext }, previous] = await Promise.all([
+    listClips(env.DB, friend, after ?? undefined),
+    after ? clipNeighbor(env.DB, friend, after, 'newer', pageSize - 1) : null,
+]);
+const groups = Map.groupBy(clips, clip => clip.captured_date.slice(0, 7));
+const month = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const layout = createClipLayout();
+const state = after ? '?after=' + after.id : '';
+---
+<ArchiveLayout title="Clips · 7 seconds" canonicalPath={'/clips' + state}>
+    <h1>Clips</h1>
+    {!clips.length && <p>No clips to show.</p>}
+    {Array.from(groups, ([key, cards]) => {
+        const label = month.format(new Date(key + '-01T00:00:00Z'));
+        return <section>
+            <h2>{label}</h2>
+            <div class="cards">
+                {layout(key, cards.length).map(row => (
+                    <div class:list={['row', row.name, row.side, row.name === 'G' && row.alignment]}>
+                        {cards.slice(row.start, row.end).map((clip, i) => (
+                            <a href={'/clips/' + clip.id + state} aria-label={`Open clip ${row.start + i + 1} from ${label}`}
+                                data-preview-start={clip.poster_timestamp_ms / 1000}
+                                data-preview={mediaPath(clip.id, clip.preview_key, clip.visibility)}>
+                                <img src={mediaPath(clip.id, clip.poster_key, clip.visibility)} alt=""
+                                    width={clip.width} height={clip.height} loading="lazy" />
+                            </a>
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </section>;
+    })}
+    <nav aria-label="Clip pages">
+        {after && <a href={previous ? '/clips?after=' + previous : '/clips'}>Newer clips</a>}
+        {hasNext && <a href={'/clips?after=' + clips.at(-1)!.id}>Older clips</a>}
+    </nav>
+</ArchiveLayout>
+<style>
+    h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    h2 { font: 400 2.5rem/1.1 var(--font-display); text-align: right; margin: 1.5rem 0 0.5rem; }
+    .cards {
+        --gutter: clamp(12px, 1.2vw, 16px);
+        display: grid;
+        gap: clamp(24px, 2.5vw, 40px);
+    }
+    .row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gutter); align-items: start; }
+    .row a { position: relative; }
+    @media (width >= 48rem) {
+        .row a { grid-column: span 3; }
+        .A a { grid-column: span 6; }
+        .A.right a { grid-column: 7 / span 6; }
+        .B a, .D a { grid-column: span 4; }
+        .D.right a:first-child { grid-column: 5 / span 4; }
+        .E.right a:first-child { grid-column: 4 / span 3; }
+
+        /* Keep reading order left to right even when the large frame is on the right. */
+        .F.left a:first-child { grid-area: 1 / 1 / span 2 / span 6; }
+        .F.right a:nth-child(3) { grid-area: 1 / 7 / span 2 / span 6; }
+        .G a { grid-column: span 4; }
+        .G.left a:first-child, .G.right a:last-child { grid-column: span 6; }
+        .G.right a:first-child { grid-column: 3 / span 4; }
+        .G.center { align-items: center; }
+        .G.end { align-items: end; }
+    }
+    @media (48rem <= width < 64rem) {
+        .C a { grid-column: span 6; }
+        .E.right a:first-child, .E a { grid-column: span 4; }
+    }
+    @media (width < 48rem) {
+        .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .A a, .G a, .B a:first-child, .E a:last-child,
+        .F.left a:first-child, .F.left a:last-child,
+        .F.right a:nth-child(n+3) { grid-column: 1 / -1; }
+    }
+    img { width: 100%; height: auto; }
+    .cards :global(video), .cards :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    nav { display: flex; gap: 2rem; margin-block: 2rem; }
+</style>
+<script>
+    const allowed = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
+    let active: HTMLAnchorElement | undefined;
+    let video: HTMLVideoElement | undefined;
+    let timer: number;
+    const removal = new MutationObserver(() => { if (!active?.isConnected) stop(); });
+
+    function freeze(card: HTMLAnchorElement, player: HTMLVideoElement) {
+        if (player.hidden || player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+        player.pause();
+        const frame = card.querySelector('canvas') ?? document.createElement('canvas');
+        const context = frame.getContext('2d');
+        if (!context) return;
+        frame.width = player.videoWidth;
+        frame.height = player.videoHeight;
+        context.drawImage(player, 0, 0);
+        frame.dataset.resume = String(player.currentTime);
+        frame.setAttribute('aria-hidden', 'true');
+        // Keep the still beneath the next preview until playback actually starts.
+        card.insertBefore(frame, player);
+    }
+
+    function stop() {
+        clearTimeout(timer);
+        removal.disconnect();
+        active = undefined;
+        const old = video;
+        video = undefined;
+        if (old) {
+            old.pause();
+            old.remove();
+            old.removeAttribute('src');
+            old.load();
+        }
+    }
+
+    for (const card of document.querySelectorAll<HTMLAnchorElement>('a[data-preview]')) {
+        card.addEventListener('pointerenter', event => {
+            if (!allowed.matches || event.pointerType === 'touch' || document.hidden) return;
+            stop();
+            active = card;
+            removal.observe(document.body, { childList: true, subtree: true });
+            timer = window.setTimeout(() => {
+                const player = document.createElement('video');
+                video = player;
+                player.muted = player.loop = player.playsInline = true;
+                player.hidden = true;
+                player.setAttribute('aria-hidden', 'true');
+                player.onplaying = () => { player.hidden = false; };
+                const failed = () => { if (video === player) stop(); };
+                player.onerror = failed;
+                player.preload = 'auto';
+                player.addEventListener('loadedmetadata', () => {
+                    if (video !== player) return;
+                    // Seek only on first load so native looping returns to the beginning.
+                    const resume = card.querySelector('canvas')?.dataset.resume;
+                    player.currentTime = Number(resume ?? card.dataset.previewStart);
+                    player.play().catch(failed);
+                }, { once: true });
+                card.append(player);
+                player.src = card.dataset.preview!;
+            }, 180);
+        });
+        card.addEventListener('pointerleave', () => {
+            if (active !== card) return;
+            try {
+                if (video) freeze(card, video);
+            } finally {
+                stop();
+            }
+        });
+    }
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') stop(); });
+    allowed.addEventListener('change', stop);
+    document.addEventListener('visibilitychange', stop);
+    window.addEventListener('pagehide', stop);
+</script>

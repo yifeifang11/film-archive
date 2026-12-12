@@ -106,3 +106,21 @@ button, input, textarea, select { font: inherit; }
 @media (max-width: 25rem) {
     .form-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+.admin-workspace[hidden] { display: none; }
+.admin-sections { display: flex; gap: .5rem; margin-top: 1rem; }
+.admin-sections button { min-width: 7rem; }
+.admin-sections [aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.clip-list img { width: 4.25rem; height: auto; aspect-ratio: 16 / 9; }
+.clip-list span { min-width: 0; }
+.clip-player video { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 46vh; background: #181917; }
+.poster-tools { padding: .85rem 1rem; border-bottom: 1px solid var(--line); }
+.poster-tools .actions { align-items: center; }
+.poster-tools output { font-variant-numeric: tabular-nums; }
+.poster-tools .hint { margin-inline-start: auto; }
+.poster-tools [role="alert"] { color: #7b261f; }
+.poster-candidate { margin-top: .8rem; display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.poster-candidate img { max-width: min(100%, 20rem); height: auto; border-radius: .3rem; }
+.clip-specs { margin-bottom: 1rem; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
+.clip-specs summary { cursor: pointer; font-weight: 650; }
+.clip-specs p { margin: .4rem 0; }

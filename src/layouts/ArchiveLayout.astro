@@ -48,6 +48,7 @@ if (Astro.locals.friend) {
             <a class="wordmark" href="/">7 seconds</a>
             <nav aria-label="Main navigation">
                 <a href="/rolls" aria-current={path === '/rolls' ? 'page' : undefined}>rolls</a>
+                <a href="/clips" aria-current={path === '/clips' || path.startsWith('/clips/') ? 'page' : undefined}>clips</a>
                 <a href="/gallery" aria-current={path === '/gallery' ? 'page' : undefined}>search</a>
                 <a href="/friends" aria-current={path === '/friends' ? 'page' : undefined}>private</a>
             </nav>

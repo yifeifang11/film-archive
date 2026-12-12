@@ -1,0 +1,147 @@
+---
+interface Props { src: string; poster: string; described: boolean }
+const { src, poster, described } = Astro.props;
+---
+<div class="clip-player">
+    <video controls playsinline preload="none" {poster} {src} aria-labelledby="capture"
+        aria-describedby={described ? 'clip-description' : undefined}></video>
+    <div class="panel" hidden>
+        <input class="seek" type="range" aria-label="Seek" min="0" max="7" step="0.01" value="0" />
+        <div class="buttons">
+            <button class="play" aria-label="Play">
+                <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+                    <path class="paused" d="M6 3v18l15-9z"/>
+                    <path class="playing" d="M5 4h5v16H5zm9 0h5v16h-5z"/>
+                </svg>
+            </button>
+            <div class="audio">
+                <button class="mute" aria-label="Unmute">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M2 9h4l6-5v16l-6-5H2z"/>
+                        <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                            <path class="silent" d="m16 9 6 6m0-6-6 6"/>
+                            <path class="audible" d="M15.5 8a6 6 0 0 1 0 8M19 5a10 10 0 0 1 0 14"/>
+                        </g>
+                    </svg>
+                </button>
+                <input class="volume" type="range" aria-label="Volume" min="0" max="1" step="0.05" value="0" />
+            </div>
+            <button class="fullscreen" aria-label="Enter fullscreen">
+                <svg viewBox="0 0 24 24" aria-hidden="true" stroke="currentColor" stroke-width="2" fill="none">
+                    <path class="expand" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+                    <path class="shrink" d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6"/>
+                </svg>
+            </button>
+        </div>
+    </div>
+</div>
+<style>
+    .clip-player { position: relative; overflow: hidden; }
+    video { display: block; cursor: pointer; width: 100%; height: auto; aspect-ratio: auto 16 / 9; }
+    .clip-player:fullscreen video { height: 100%; object-fit: contain; }
+    .panel { position: absolute; inset: auto 0 0; color: white; }
+    .seek {
+        display: block; appearance: none; margin: 0; width: 100%; height: 4px;
+        background: linear-gradient(to right, var(--accent) var(--played, 0%), #dedede var(--played, 0%));
+        cursor: pointer; box-sizing: content-box; background-clip: content-box;
+        padding: 10px 0; margin-bottom: -10px; position: relative;
+    }
+    .seek:active { cursor: grabbing; }
+    .seek::-webkit-slider-thumb { appearance: none; width: 1px; height: 4px; background: transparent; }
+    .seek::-moz-range-thumb { width: 1px; height: 4px; background: transparent; border: 0; }
+    .buttons, .audio { display: flex; align-items: center; }
+    .buttons { padding-inline: 4px; background: rgb(0 0 0 / 65%); }
+    .audio { margin-left: auto; }
+    button { display: grid; place-items: center; width: 44px; height: 38px; background: none; border: 0; color: inherit; cursor: pointer; }
+    button:hover { color: var(--accent); }
+    svg { width: 20px; height: 20px; }
+    .volume {
+        appearance: none; width: 5rem; height: 24px; margin: 0 8px 0 0; cursor: pointer;
+        background: linear-gradient(to right, var(--accent) var(--level, 0%), #dedede var(--level, 0%)) center / 100% 3px no-repeat;
+    }
+    .volume::-webkit-slider-thumb { appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); }
+    .volume::-moz-range-thumb { width: 11px; height: 11px; border: none; border-radius: 50%; background: var(--accent); }
+    :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .play[aria-label="Play"] .playing, .play[aria-label="Pause"] .paused,
+    .mute[aria-label="Mute"] .silent, .mute[aria-label="Unmute"] .audible,
+    .clip-player:fullscreen .expand, .clip-player:not(:fullscreen) .shrink,
+    .fullscreen[hidden] { display: none; }
+    @media (hover: hover) and (pointer: fine) {
+        .clip-player:not(:hover, :has(:focus-visible), .blocked) .buttons { height: 0; overflow: hidden; }
+    }
+</style>
+<script>
+    const player = document.querySelector<HTMLElement>('.clip-player')!;
+    const video = player.querySelector('video')!;
+    const play = player.querySelector<HTMLButtonElement>('.play')!;
+    const mute = player.querySelector<HTMLButtonElement>('.mute')!;
+    const fullscreen = player.querySelector<HTMLButtonElement>('.fullscreen')!;
+    const seek = player.querySelector<HTMLInputElement>('.seek')!;
+    const volume = player.querySelector<HTMLInputElement>('.volume')!;
+
+    let tick = 0;
+    function progress() {
+        seek.value = String(video.currentTime);
+        seek.style.setProperty('--played', video.currentTime / Number(seek.max) * 100 + '%');
+        seek.setAttribute('aria-valuetext', video.currentTime.toFixed(1) + ' seconds');
+    }
+    function animate() {
+        progress();
+        if (!video.paused) tick = requestAnimationFrame(animate);
+    }
+    function syncPlayback() {
+        cancelAnimationFrame(tick);
+        play.setAttribute('aria-label', video.paused ? 'Play' : 'Pause');
+        if (!video.paused) player.classList.remove('blocked');
+        animate();
+    }
+    function start() {
+        video.play().catch(() => { if (video.paused) player.classList.add('blocked'); });
+    }
+    video.addEventListener('play', syncPlayback);
+    video.addEventListener('pause', syncPlayback);
+    video.addEventListener('ended', syncPlayback);
+    video.addEventListener('seeked', progress);
+    function togglePlayback() {
+        if (video.paused) start();
+        else video.pause();
+    }
+    play.onclick = togglePlayback;
+    video.onclick = togglePlayback;
+    seek.oninput = () => { video.currentTime = seek.valueAsNumber; progress(); };
+
+    function syncAudio() {
+        const silent = video.muted || video.volume === 0;
+        mute.setAttribute('aria-label', silent ? 'Unmute' : 'Mute');
+        volume.value = String(silent ? 0 : video.volume);
+        volume.style.setProperty('--level', volume.valueAsNumber * 100 + '%');
+    }
+    video.onvolumechange = syncAudio;
+    mute.onclick = () => {
+        const silent = video.muted || video.volume === 0;
+        if (!video.volume) video.volume = 1;
+        video.muted = !silent;
+    };
+    volume.oninput = () => {
+        video.volume = volume.valueAsNumber;
+        video.muted = volume.valueAsNumber === 0;
+    };
+
+    const inline = video as HTMLVideoElement & { webkitEnterFullscreen?: () => void };
+    fullscreen.hidden = !document.fullscreenEnabled && !inline.webkitEnterFullscreen;
+    fullscreen.onclick = async () => {
+        if (document.fullscreenElement === player) await document.exitFullscreen();
+        else if (document.fullscreenEnabled) await player.requestFullscreen();
+        else inline.webkitEnterFullscreen?.();
+    };
+    document.addEventListener('fullscreenchange', () => {
+        fullscreen.setAttribute('aria-label', document.fullscreenElement === player ? 'Exit fullscreen' : 'Enter fullscreen');
+    });
+
+    video.controls = false;
+    player.querySelector<HTMLElement>('.panel')!.hidden = false;
+    syncAudio();
+    syncPlayback();
+    // One audible attempt. A rejected play() leaves the poster and manual controls visible.
+    if (video.paused && !video.ended) start();
+</script>

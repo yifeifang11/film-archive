@@ -1,3 +1,6 @@
+import ClipsInbox from './ClipsInbox';
+import PeopleField from './PeopleField';
+import { jsonRequest, writeJson } from './requests';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { AdminPhoto, BulkResult, Catalog, PhotoPage, PhotoStatus } from '../../lib/admin/types';
@@ -13,26 +16,6 @@ const filters: { value: PhotoStatus; label: string }[] = [
 ];
 const emptyCatalog: Catalog = { cameras: [], filmStocks: [], rolls: [], people: [] };
 const uploadDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' });
-
-async function jsonRequest<T>(url: string, options?: RequestInit): Promise<T> {
-    const response = await fetch(url, { ...options, redirect: 'error' });
-    const body = await response.json().catch(() => null);
-    if (!response.ok || !body) {
-        const message = body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
-            ? body.error
-            : 'The admin session may have expired. Reload the page and try again.';
-        throw new Error(message);
-    }
-    return body as T;
-}
-
-function writeJson(url: string, method: 'POST' | 'PATCH' | 'DELETE', body: unknown) {
-    return jsonRequest(url, {
-        method,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-    });
-}
 
 function photoPath(id: string) {
     return `/api/admin/photos/${encodeURIComponent(id)}`;
@@ -56,15 +39,6 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
 }) {
     const uploaded = new Date(photo.uploaded_at.includes('T') ? photo.uploaded_at : photo.uploaded_at.replace(' ', 'T') + 'Z');
     const editable = !photo.storage_action && (photo.status === 'draft' || photo.status === 'published');
-    const [people, setPeople] = useState(photo.people);
-    const [person, setPerson] = useState('');
-
-    function addPerson() {
-        const name = person.trim();
-        if (!name) return;
-        setPeople((names) => names.includes(name) ? names : [...names, name]);
-        setPerson('');
-    }
     return (
         <section className="photo-editor" aria-label="Selected photo">
             {previewAvailable(photo) && (
@@ -104,30 +78,7 @@ function PhotoEditor({ photo, catalog, busy, onSave, onStorage, allowPrivatePubl
                                 <input type="checkbox" name="roll_thumbnail" defaultChecked={photo.roll_thumbnail === 1} />
                                 Use as roll thumbnail
                             </label>
-                            <div className="select-field">
-                                <label htmlFor="photo-person">People (optional)</label>
-                                <div className="actions">
-                                    <input id="photo-person" name="pending_person" list="photo-people-names"
-                                        placeholder="First and last name" maxLength={160} value={person}
-                                        onChange={(event) => setPerson(event.target.value)}
-                                        onKeyDown={(event) => {
-                                            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                                            event.preventDefault();
-                                            addPerson();
-                                        }} />
-                                    <datalist id="photo-people-names">
-                                        {catalog.people.map((name) => <option key={name} value={name} />)}
-                                    </datalist>
-                                    <button type="button" onClick={addPerson} disabled={!person.trim()}>Add person</button>
-                                </div>
-                                {people.length > 0 && <ul>
-                                    {people.map((name) => <li key={name}>
-                                        <input type="hidden" name="person" value={name} />
-                                        {name} <button type="button" aria-label={`Remove ${name}`}
-                                            onClick={() => setPeople((names) => names.filter((item) => item !== name))}>Remove</button>
-                                    </li>)}
-                                </ul>}
-                            </div>
+                            <PeopleField prefix="photo" initial={photo.people} suggestions={catalog.people} />
                             <div className="actions">
                                 <button type="submit" value="save">Save changes</button>
                                 {(photo.visibility === 'public' || photo.status === 'published' || allowPrivatePublication) && (
@@ -271,6 +222,8 @@ function CatalogEditor({ catalog, busy, onCreate, onManage }: {
 }
 
 export default function AdminDashboard({ allowPrivatePublication }: { allowPrivatePublication: boolean }) {
+    const [clips, setClips] = useState(false);
+    const [clipDirty, setClipDirty] = useState(false);
     const [filter, setFilter] = useState<PhotoStatus>('draft');
     const [page, setPage] = useState(1);
     const [selection, setSelection] = useState('');
@@ -464,17 +417,32 @@ export default function AdminDashboard({ allowPrivatePublication }: { allowPriva
 
     return (
         <>
+            <nav className="admin-sections" aria-label="Media type">
+                <button aria-pressed={!clips} disabled={busy} onClick={() => {
+                    if (clipDirty && !window.confirm('Discard unsaved clip metadata?')) return;
+                    setClipDirty(false);
+                    setClips(false);
+                }}>Photos</button>
+                <button aria-pressed={clips} disabled={busy} onClick={() => {
+                    setClips(true);
+                    setNotice('');
+                    setError('');
+                }}>Clips</button>
+            </nav>
             <div className="feedback" aria-live="polite">
                 {notice && <p role="status">{notice}</p>}
-                {(error || listError || catalogError) && <p role="alert">{error || listError || catalogError}</p>}
-                {bulkResults.length > 0 && <details className="bulk-report" open>
+                {(error || (!clips && listError) || catalogError) && <p role="alert">{error || (!clips && listError) || catalogError}</p>}
+                {!clips && bulkResults.length > 0 && <details className="bulk-report" open>
                     <summary>{(['updated', 'skipped', 'failed'] as const).map((outcome) =>
                         `${bulkResults.filter((item) => item.outcome === outcome).length} ${outcome}`).join(' · ')}</summary>
                     <ul>{bulkResults.map(({ id, outcome, label, detail }) =>
                         <li key={id}>{label} — {outcome}{detail && ` (${detail})`}</li>)}</ul>
                 </details>}
             </div>
-            <div className="admin-workspace">
+            {clips && <ClipsInbox catalog={catalog} busy={busy || !catalogReady} setBusy={setBusy}
+                dirty={clipDirty} setDirty={setClipDirty} allowPrivate={allowPrivatePublication}
+                refreshCatalog={() => setCatalogRevision(value => value + 1)} />}
+            <div className="admin-workspace" hidden={clips}>
                 <section className="draft-list" aria-label="Photo inbox">
                     <div className="select-field">
                         <label htmlFor="inbox-filter">Photo inbox</label>

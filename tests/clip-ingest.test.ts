@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { mkdtemp, readFile, rm, truncate } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, truncate, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { localPlatform, migrate } from './platform.ts';
 import { clipIngest } from '../src/lib/clips/ingest.ts';
@@ -151,4 +151,45 @@ test('silent CFR footage stays silent, short and truncated inputs fail before up
     await assert.rejects(sourceInfo(short));
     await truncate(silent,65536);
     await assert.rejects(sourceInfo(silent));
+});
+
+test('local import persists isolated drafts, verifies retries and skips duplicates', async t => {
+    const { getPlatformProxy } = await import('wrangler');
+    const { openLocalImport } = await import('../scripts/clips/local.ts');
+    const dir = await mkdtemp(resolve(tmpdir(),'clip-local-'));
+    t.after(() => rm(dir,{recursive:true,force:true}));
+    const persist = {path:resolve(dir,'state')};
+    const connect = () => getPlatformProxy<Cloudflare.Env>({persist,remoteBindings:false});
+    const setup = await connect();
+    try { await migrate(setup.env.DB); } finally { await setup.dispose(); }
+    const local = await openLocalImport(persist);
+    const { client } = local;
+    try {
+        for (const item of [selection,{...selection,visibility:'public' as const,startFrame:52}]) {
+            const reservation = await client.request(item);
+            const assets = {} as Manifest;
+            const final = {id:reservation.id,assets};
+            for (const variant of variants) {
+                const path = resolve(dir,variant);
+                const bytes = Buffer.from(variant);
+                await writeFile(path,bytes);
+                assets[variant] = {bytes:bytes.length,checksum:createHash('sha256').update(bytes).digest('hex')};
+                if (variant === 'poster') await assert.rejects(client.request(item,final));
+                await client.put(reservation,variant,path,assets[variant]);
+                await client.put(reservation,variant,path,assets[variant]);
+            }
+            assert.equal((await client.request(item,final)).status,'draft');
+            assert.equal((await client.request(item)).status,'existing');
+        }
+    } finally { await local.dispose(); }
+    const check = await connect();
+    try {
+        const { DB, PRIVATE_CLIPS, PUBLIC_CLIPS } = check.env;
+        assert.equal(await DB.prepare("SELECT count(*) n FROM clips WHERE status='draft'").first('n'),2);
+        for (const [visibility,bucket] of [['private',PRIVATE_CLIPS],['public',PUBLIC_CLIPS]] as const) {
+            const id = await DB.prepare('SELECT id FROM clips WHERE visibility=?').bind(visibility).first<string>('id');
+            assert.equal((await bucket.list()).objects.length,3);
+            for (const variant of variants) assert.ok(await bucket.head(clipAssetKey(id!,encoding,variant)));
+        }
+    } finally { await check.dispose(); }
 });

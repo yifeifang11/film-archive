@@ -12,19 +12,22 @@ export const GET: APIRoute = async ({ locals }) => {
     // Consult D1 before reusing an edge copy so publication changes invalidate every location.
     const revision = await env.DB.prepare('SELECT revision FROM public_sitemap_revision WHERE id = 1').first<number>('revision');
     if (revision === null) return new Response(null, { status: 503, headers });
-    const cache = await caches.open('public-photo-sitemap-v1').catch(() => undefined);
+    const cache = await caches.open('public-archive-sitemap-v2').catch(() => undefined);
     const cacheKey = new Request(`${archiveOrigin}/sitemap.xml?revision=${revision}`);
     const cached = await cache?.match(cacheKey).catch(() => undefined);
     if (cached) return new Response(cached.body, { headers });
 
     const { results } = await env.DB.prepare(`
-        SELECT id, roll_id FROM photos
+        SELECT id, roll_id, 'photos' AS section FROM photos
         WHERE status = 'published' AND visibility = 'public'
-        ORDER BY id
-    `).all<{ id: string; roll_id: string | null }>();
-    const paths = new Set(['/rolls', '/gallery']);
-    for (const { id, roll_id } of results) {
-        paths.add(`/photos/${encodeURIComponent(id)}`);
+        UNION ALL
+        SELECT id, NULL, 'clips' FROM clips
+        WHERE status = 'published' AND visibility = 'public'
+        ORDER BY section, id
+    `).all<{ section: 'photos' | 'clips'; id: string; roll_id: string | null }>();
+    const paths = new Set(['/rolls', '/gallery', '/clips']);
+    for (const { id, roll_id, section } of results) {
+        paths.add(`/${section}/${encodeURIComponent(id)}`);
         if (roll_id !== null) paths.add(`/rolls/${encodeURIComponent(roll_id)}`);
     }
     const urls = Array.from(paths, (path) => `  <url><loc>${archiveOrigin}${path}</loc></url>`).join('\n');

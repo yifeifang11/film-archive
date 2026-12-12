@@ -1,0 +1,53 @@
+---
+import { env } from 'cloudflare:workers';
+import ClipPlayer from '../../components/gallery/ClipPlayer.astro';
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import { isPublicWorker } from '../../lib/gallery/photos';
+import { mediaPath, validSegment } from '../../lib/clips/assets';
+import { clipNeighbor, clipPeople, findClip } from '../../lib/clips/queries';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { friend } = Astro.locals;
+const { id } = Astro.params;
+const clip = isPublicWorker() && id && validSegment(id) ? await findClip(env.DB, id, friend) : null;
+if (!clip) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+
+const cursor = Astro.url.searchParams.get('after');
+const [previous, next, people, after] = await Promise.all([
+    clipNeighbor(env.DB, friend, clip, 'newer'),
+    clipNeighbor(env.DB, friend, clip, 'older'),
+    clipPeople(env.DB, clip.id, friend),
+    cursor && validSegment(cursor) ? findClip(env.DB, cursor, friend) : null,
+]);
+const state = after ? '?after=' + after.id : '';
+const poster = mediaPath(clip.id, clip.poster_key, clip.visibility);
+const date = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
+    .format(new Date(clip.captured_date + 'T00:00:00Z'));
+---
+<ArchiveLayout title={`Clip · ${date} · 7 seconds`} canonicalPath={'/clips/' + clip.id}
+    shareImage={poster} description={clip.description ?? undefined}>
+    <a class="back-link" href={'/clips' + state}>← Clips</a>
+    <article class="photo-detail">
+        <div class="detail-image">
+            <ClipPlayer {poster} described={Boolean(clip.description)} src={mediaPath(clip.id, clip.full_key, clip.visibility)} />
+        </div>
+        {clip.description && <p id="clip-description" class="photo-description">{clip.description}</p>}
+        <dl class="photo-metadata">
+            <div id="capture"><dt>Date:</dt><dd><time datetime={clip.captured_date}>{date}</time></dd></div>
+            <div><dt>Time:</dt><dd>{clip.captured_time ? <time datetime={clip.captured_time}>{clip.captured_time}</time> : '—'}</dd></div>
+            <div><dt>Camera:</dt><dd>{clip.camera ?? '—'}</dd></div>
+        </dl>
+    </article>
+    {people.length > 0 && <p>Featuring {people.join(', ')}</p>}
+    {(previous || next) && <nav class="photo-neighbors" aria-label="Clip navigation">
+        {previous && <a href={'/clips/' + previous + state} rel="prev">← Previous clip</a>}
+        {next && <a href={'/clips/' + next + state} rel="next">Next clip →</a>}
+    </nav>}
+</ArchiveLayout>
+<style>
+    @media (min-width: 64rem) {
+        .photo-detail { grid-template-columns: minmax(0, 3fr) minmax(14rem, 1fr); }
+    }
+    .photo-neighbors { margin-top: 4rem; }
+</style>

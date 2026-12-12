@@ -4,14 +4,24 @@ import { preflight, sourceInfo } from './clips/probe.ts';
 import { processSelection } from './clips/process.ts';
 import { captureTime, validStart, type Selection } from '../src/lib/clips/selection.ts';
 
-const usage = 'npm run upload:clips -- [--dry-run | --process | --push] --select FRAME:private [--select FRAME:public ...] FILE.mp4';
+const usage = 'npm run upload:clips -- --selector [--local | --push] FILE_OR_DIRECTORY\nnpm run upload:clips -- [--dry-run | --process | --push] --select FRAME:private [--select FRAME:public ...] FILE.mp4';
 
 async function main() {
     const { values, positionals } = parseArgs({ allowPositionals:true, options: {
-        select:{ type:'string',multiple:true }, 'dry-run':{ type:'boolean' },
+        selector:{ type:'boolean' }, local:{ type:'boolean' }, select:{ type:'string',multiple:true }, 'dry-run':{ type:'boolean' },
         process:{ type:'boolean' }, push:{ type:'boolean' }, help:{ type:'boolean' },
     } });
     if (values.help) return console.log(usage);
+    if (values.local && (!values.selector || values.push)) throw new Error(usage);
+    if (values.selector) {
+        if (positionals.length !== 1 || values.select || values.process || values['dry-run']) throw new Error(usage);
+        await preflight();
+        const { startSelector } = await import('./clips/selector/server.ts');
+        const { url } = await startSelector(resolve(positionals[0]),resolve('.clip-work'),values.push,values.local);
+        console.log('Open',url,'in your browser. Press Ctrl+C to stop.');
+        console.log(values.local ? 'Local draft import enabled. Remote upload disabled.' : values.push ? 'Draft upload enabled after review.' : 'Local processing only.');
+        return;
+    }
     if (positionals.length !== 1 || !values.select?.length || [values['dry-run'],values.process,values.push].filter(Boolean).length > 1) {
         throw new Error(usage);
     }
