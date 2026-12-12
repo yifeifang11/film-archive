@@ -1,5 +1,7 @@
 import { PutObjectCommand, S3Client, S3ServiceException } from '@aws-sdk/client-s3';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { parseEnv } from 'node:util';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { loadEnvFile } from 'node:process';
@@ -9,18 +11,21 @@ import type { ClipAsset } from '../../src/lib/clips/types.ts';
 
 export interface ClipClient {
     local?: boolean;
+    staging?: boolean;
     request(selection: Selection, final?: { id: string; assets: Manifest }): Promise<Reservation>;
     put(reservation: Reservation, variant: ClipAsset, path: string, expected: Manifest[ClipAsset]): Promise<void>;
 }
 
-function required(name: string) {
-    const value = process.env[name]?.trim();
-    if (!value) throw new Error(`Set ${name} in .env.ingest before pushing clips.`);
-    return value;
-}
-
-export function createClipClient(): ClipClient {
-    if (existsSync('.env.ingest')) loadEnvFile('.env.ingest');
+export function createClipClient(staging = false): ClipClient {
+    const file = staging ? '.wrangler/staging/ingest.env' : '.env.ingest';
+    if (!staging && existsSync(file)) loadEnvFile(file);
+    // Staging must never inherit production credentials or destinations.
+    const env = staging ? parseEnv(readFileSync(file,'utf8')) : process.env;
+    function required(name: string) {
+        const value = env[name]?.trim();
+        if (!value) throw new Error(`Set ${name} in ${file} before pushing clips.`);
+        return value;
+    }
     const url = new URL(required('CLIP_INGEST_URL'));
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash
         || url.pathname !== '/api/admin/clips/ingest') throw new Error('Expected an HTTPS clip ingestion endpoint.');
@@ -32,15 +37,31 @@ export function createClipClient(): ClipClient {
         !/^[a-z0-9-]{3,63}$/.test(name) || ['film-archive-public','film-archive-private'].includes(name))) {
         throw new Error('Configure separate clip buckets, distinct from photo storage.');
     }
+    const headers: Record<string,string> = { Authorization:'Bearer ' + token, 'Content-Type':'application/json' };
+    if (staging) {
+        if (url.href !== 'https://staging.7seconds.space/api/admin/clips/ingest'
+            || buckets.public !== 'film-archive-staging-clips-public'
+            || buckets.private !== 'film-archive-staging-clips-private') throw new Error('Unexpected staging destination.');
+        try {
+            headers['cf-access-token'] = execFileSync('cloudflared',['access','token','--app',url.origin],{
+                encoding:'utf8',stdio:['ignore','pipe','ignore'],
+            }).trim();
+        } catch {
+            throw new Error('Sign in with cloudflared access login --quiet https://staging.7seconds.space');
+        }
+    }
     const s3 = new S3Client({
+        // R2 accepts one checksum per PUT. Keep the explicit Content-MD5 below.
+        requestChecksumCalculation: "WHEN_REQUIRED",
         region: 'auto', endpoint: `https://${account}.r2.cloudflarestorage.com`,
         credentials: { accessKeyId: required('CLIP_R2_ACCESS_KEY_ID'), secretAccessKey: required('CLIP_R2_SECRET_ACCESS_KEY') },
     });
     return {
+        staging,
         async request(selection,final) {
             const response = await fetch(url, {
                 method:'POST', redirect:'error', signal:AbortSignal.timeout(60_000),
-                headers:{ Authorization:'Bearer ' + token, 'Content-Type':'application/json' },
+                headers,
                 body:JSON.stringify({ action: final ? 'finalize' : 'reserve', selection, ...final }),
             });
             const body = await response.json().catch(() => null);

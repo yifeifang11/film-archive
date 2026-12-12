@@ -1,0 +1,119 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "film-archive-staging",
+  "main": "./dist/server/entry.mjs",
+  "base_dir": "./dist/server",
+  "no_bundle": true,
+  "rules": [
+    {
+      "type": "ESModule",
+      "globs": [
+        "**/*.js",
+        "**/*.mjs"
+      ]
+    }
+  ],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS"
+  },
+  "compatibility_date": "2026-11-23",
+  "compatibility_flags": [
+    "global_fetch_strictly_public"
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    {
+      "pattern": "staging.7seconds.space",
+      "custom_domain": true
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "film-archive-staging",
+      "database_id": "f910958e-b2af-470b-be7a-1998450cec85"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PHOTOS_PUBLIC",
+      "bucket_name": "film-archive-staging-public"
+    },
+    {
+      "binding": "PHOTOS_PRIVATE",
+      "bucket_name": "film-archive-staging-private"
+    },
+    {
+      "binding": "PUBLIC_CLIPS",
+      "bucket_name": "film-archive-staging-clips-public"
+    },
+    {
+      "binding": "PRIVATE_CLIPS",
+      "bucket_name": "film-archive-staging-clips-private"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  },
+  "ratelimits": [
+    {
+      "name": "FRIEND_LOGIN_LIMIT",
+      "namespace_id": "50502",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    }
+  ],
+  "env": {
+    "admin": {
+      "name": "film-archive-admin-staging",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [
+        {
+          "pattern": "admin-staging.7seconds.space",
+          "custom_domain": true
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "film-archive-staging",
+          "database_id": "f910958e-b2af-470b-be7a-1998450cec85"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "PHOTOS_PUBLIC",
+          "bucket_name": "film-archive-staging-public"
+        },
+        {
+          "binding": "PHOTOS_PRIVATE",
+          "bucket_name": "film-archive-staging-private"
+        },
+        {
+          "binding": "PUBLIC_CLIPS",
+          "bucket_name": "film-archive-staging-clips-public"
+        },
+        {
+          "binding": "PRIVATE_CLIPS",
+          "bucket_name": "film-archive-staging-clips-private"
+        }
+      ],
+      "images": {
+        "binding": "IMAGES"
+      },
+      "ratelimits": [],
+      "vars": {
+        "ADMIN_HOSTNAME": "admin-staging.7seconds.space",
+        "ALLOW_PRIVATE_PUBLICATION": "true"
+      }
+    }
+  }
+}

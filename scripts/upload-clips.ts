@@ -4,14 +4,15 @@ import { preflight, sourceInfo } from './clips/probe.ts';
 import { processSelection } from './clips/process.ts';
 import { captureTime, validStart, type Selection } from '../src/lib/clips/selection.ts';
 
-const usage = 'npm run upload:clips -- --selector [--local | --push] FILE_OR_DIRECTORY\nnpm run upload:clips -- [--dry-run | --process | --push] --select FRAME:private [--select FRAME:public ...] FILE.mp4';
+const usage = 'npm run upload:clips -- --selector [--local | --push] FILE_OR_DIRECTORY\nnpm run upload:clips -- [--dry-run | --process | --push [--staging]] --select FRAME:private [--select FRAME:public ...] FILE.mp4';
 
 async function main() {
     const { values, positionals } = parseArgs({ allowPositionals:true, options: {
         selector:{ type:'boolean' }, local:{ type:'boolean' }, select:{ type:'string',multiple:true }, 'dry-run':{ type:'boolean' },
-        process:{ type:'boolean' }, push:{ type:'boolean' }, help:{ type:'boolean' },
+        staging:{ type:'boolean' }, process:{ type:'boolean' }, push:{ type:'boolean' }, help:{ type:'boolean' },
     } });
     if (values.help) return console.log(usage);
+    if (values.staging && (!values.push || values.selector)) throw new Error(usage);
     if (values.local && (!values.selector || values.push)) throw new Error(usage);
     if (values.selector) {
         if (positionals.length !== 1 || values.select || values.process || values['dry-run']) throw new Error(usage);
@@ -43,7 +44,7 @@ async function main() {
         console.log(selection.visibility, 'frame',selection.startFrame,start,'to',start+7,'seconds',captureTime(selection));
     }
     if (!values.process && !values.push) return console.log('Dry run. No files written or uploaded.');
-    const client = values.push ? (await import('./clips/client.ts')).createClipClient() : undefined;
+    const client = values.push ? (await import('./clips/client.ts')).createClipClient(values.staging) : undefined;
     const counts = { verified:0,draft:0,skipped:0,failed:0 };
     for (const selection of selections) {
         try {

@@ -1,6 +1,6 @@
 # Clips release checklist
 
-Local integration is complete. Staging and production are separate approval steps. The checked-in Wrangler configuration points at the live resource names. It does not define an isolated staging environment.
+Local integration is complete. Staging and production are separate approval steps. Use `wrangler.staging.jsonc` explicitly for staging. The default `wrangler.jsonc` points at live resources.
 
 ## Local evidence
 
@@ -22,6 +22,20 @@ The built Worker test uses disposable Miniflare databases, buckets, Access keys 
 A grid request plus one poster, hover, detail, range and replay used six Worker requests, eight D1 queries, nine rows and four R2 GETs. Each media request matched the V1 image authorization baseline of one row. Video adds requests for preview and playback. These are cold media reads with synthetic bytes. Browser range counts, cache hits, additional pages, friend data and larger collections will change totals. Six existing local verified manifests totaled 15,199,336 derivative bytes, excluding originals. No new encode was needed.
 
 ## Prepare isolated staging
+
+The staging configuration consumes the Astro output from `npm run build`. Use `--config wrangler.staging.jsonc --env=""` for `film-archive-staging` and `--config wrangler.staging.jsonc --env admin` for `film-archive-admin-staging`. Both share D1 `film-archive-staging` and four dedicated buckets. Use the explicit staging config for D1 commands too. Check the binding summary with `wrangler deploy --dry-run` and the corresponding flags before deployment.
+
+Staging disables workers.dev and preview URLs. Keep the two custom domains `staging.7seconds.space` and `admin-staging.7seconds.space` behind separate owner-only Access applications. Verify both redirect anonymous requests to Access. For admin secrets, use `--config wrangler.staging.jsonc --env admin` alone. Adding `--name` can append an extra environment suffix and target the wrong Worker. Keep staging secrets out of Git. The normal uploader reads production settings from `.env.ingest`, so do not use its default push command for staging.
+
+For clip staging, install `cloudflared` and place the clip settings from `.env.ingest.example` plus `R2_ACCOUNT_ID` in the owner-only ignored file `.wrangler/staging/ingest.env`. Use only the staging token and staging clip credentials. The noninteractive uploader requires the exact staging endpoint and bucket names. It sends the Cloudflare Access session only to that endpoint, keeps the ingestion bearer token separate and uses `staging.json` for checkpoints.
+
+```sh
+cloudflared access login --quiet https://staging.7seconds.space
+npm run upload:clips -- --dry-run --select 0:private /path/to/approved-test.mp4
+npm run upload:clips -- --push --staging --select 0:private /path/to/approved-test.mp4
+```
+
+The selector has no staging mode. Its local and production destinations are unchanged.
 
 1. Use separate staging hostnames, Access application, rate limiter, D1, four buckets and secrets. Check both Worker configurations for live IDs before using them. Share staging bindings across the two staging Workers. Block indexing and public access to staging. Use sanitized V1 fixtures and disposable clips.
 2. Keep `PHOTOS_PUBLIC` and `PHOTOS_PRIVATE` separate from `PUBLIC_CLIPS` and `PRIVATE_CLIPS`. Disable r2.dev and custom domains on both clip buckets. Verify direct access fails even for intended public drafts.
