@@ -79,7 +79,7 @@ test('authorized projections, keyset pages, neighbors, assets, catalog and revis
     assert.equal(detail?.camera,'Canon B');
     assert.ok(detail && !('source_filename' in detail) && !('people' in detail));
     assert.deepEqual(await clipPeople(db,'c',false),[]);
-    assert.deepEqual(await clipPeople(db,'c',true),['Test Person']);
+    assert.deepEqual(await clipPeople(db,'c',true),[{id:'person',firstName:'Test'}]);
     assert.deepEqual(await clipPeople(db,'d',true),[]);
     for (const variant of ['full','preview','poster'] as const) {
         const key = (id: string) => clipAssetKey(id,'v1',variant);

@@ -5,7 +5,7 @@ export const archiveOrigin = 'https://7seconds.space';
 export const descriptions = {
     site: 'A personal archive of film photography and seven-second camcorder clips by Yifei Fang.',
     rolls: 'Browse Yifei Fang’s film photographs roll by roll, with camera and film stock details.',
-    gallery: 'Search Yifei Fang’s film photographs by camera, film stock, or date.',
+    gallery: 'Search Yifei Fang’s film photographs and seven-second camcorder clips by camera, date, or description.',
     clips: 'Watch seven-second camcorder clips by Yifei Fang, grouped by month.',
 };
 

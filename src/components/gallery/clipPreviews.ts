@@ -9,6 +9,7 @@ export function clipPreviews(autoplay: boolean) {
     const frozen = new Set<HTMLCanvasElement>();
     let active: Card | undefined;
     let hovered: Card | undefined;
+    let cursor: { x: number; y: number } | undefined;
     let video: HTMLVideoElement | undefined;
     let timer = 0;
     let animation = 0;
@@ -163,12 +164,36 @@ export function clipPreviews(autoplay: boolean) {
         if (video.paused) void video.play().catch(() => { /* Retry on the next user gesture. */ });
     }
 
+    function prioritize(card: Card) {
+        hovered = card;
+        if (active && active !== card) stop();
+    }
+
+    function rememberCursor(event: PointerEvent | WheelEvent) {
+        cursor = hover.matches && !('pointerType' in event && event.pointerType === 'touch')
+            ? { x: event.clientX, y: event.clientY } : undefined;
+    }
+
+    function finishScroll() {
+        scrolling = 0;
+        // A stationary pointer may have entered a new card during the scroll delay.
+        if (cursor && hover.matches && !stopped && !document.hidden && !reduced.matches) {
+            const card = document.elementFromPoint(cursor.x, cursor.y)?.closest<Card>('a[data-preview]');
+            if (card && !failed.has(card)) prioritize(card);
+        }
+        retryPaused();
+        choose();
+    }
+
     if (autoplay) {
+        document.addEventListener('pointermove', rememberCursor, { passive: true });
+        document.addEventListener('wheel', rememberCursor, { passive: true });
+        document.addEventListener('pointerleave', () => { cursor = undefined; });
+        document.addEventListener('touchstart', () => { cursor = undefined; }, { passive: true });
         const onGesture = () => {
             if (!active && scrolling) {
                 clearTimeout(scrolling);
-                scrolling = 0;
-                choose();
+                finishScroll();
             } else retryPaused();
         };
         document.addEventListener('pointerup', onGesture);
@@ -191,14 +216,11 @@ export function clipPreviews(autoplay: boolean) {
         hovered = undefined;
         if (active && !visible.has(active)) stop();
         clearTimeout(scrolling);
-        scrolling = window.setTimeout(() => {
-            scrolling = 0;
-            retryPaused();
-            choose();
-        }, 200);
+        scrolling = window.setTimeout(finishScroll, 200);
     }, { passive: true });
 
     function suspend() {
+        cursor = undefined;
         hovered = undefined;
         stop();
     }
@@ -216,12 +238,11 @@ export function clipPreviews(autoplay: boolean) {
     return (card: Card) => {
         observer?.observe(card);
         card.addEventListener('pointerenter', event => {
+            rememberCursor(event);
             if (!hover.matches || event.pointerType === 'touch' || reduced.matches || document.hidden || scrolling) return;
             stopped = false;
             failed.delete(card);
-            hovered = card;
-            if (active === card) return;
-            stop();
+            prioritize(card);
             choose();
         });
         card.addEventListener('pointerleave', () => {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ColorThumb, ColorWheel, ColorWheelTrack, parseColor } from 'react-aria-components';
 
 const hexPattern = '#?[0-9A-Fa-f]{6}';
@@ -10,6 +10,12 @@ export default function ColorPicker({ initialColor }: { initialColor?: string })
     const [color, setColor] = useState(() => parseColor(hex || initialSwatch).toFormat('hsl'));
     const details = useRef<HTMLDetailsElement>(null);
     const summary = useRef<HTMLElement>(null);
+
+    // Wheel changes and Clear color update React state without a native input change.
+    const hasColor = !!hex.trim();
+    useEffect(() => {
+        details.current?.dispatchEvent(new Event('gallery-color-change', { bubbles: true }));
+    }, [hasColor]);
 
     function selectColor(value: typeof color) {
         setColor(value);

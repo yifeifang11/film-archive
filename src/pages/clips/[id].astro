@@ -2,7 +2,9 @@
 import { env } from 'cloudflare:workers';
 import ClipPlayer from '../../components/gallery/ClipPlayer.astro';
 import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
-import { isPublicWorker } from '../../lib/gallery/photos';
+import { galleryClipQuery, galleryHref } from '../../lib/gallery/links';
+import { getGalleryFilters } from '../../lib/gallery/filters';
+import { getGalleryParams, isPublicWorker } from '../../lib/gallery/photos';
 import { mediaPath, validSegment } from '../../lib/clips/assets';
 import { clipNeighbor, clipPeople, findClip } from '../../lib/clips/queries';
 
@@ -24,8 +26,13 @@ const [previous, next, people, candidate] = await Promise.all([
 ]);
 const after = month && candidate?.captured_date.slice(0,7) !== month ? null : candidate;
 const pagination = after ? '?after=' + after.id : '';
-const back = (month ? '/clip-months/' + month : '/clips') + pagination;
-const state = month ? '?month=' + month + (after ? '&after=' + after.id : '') : pagination;
+const filters = getGalleryFilters(Astro.url.searchParams, friend);
+const fromGallery = !month && (Astro.url.searchParams.get('from') === 'gallery' || Object.keys(filters).length > 0);
+const { sort, page } = getGalleryParams(Astro.url);
+const back = fromGallery ? galleryHref('/gallery', sort, page, filters) + '#clip-' + encodeURIComponent(clip.id)
+    : (month ? '/clip-months/' + month : '/clips') + pagination;
+const state = fromGallery ? galleryClipQuery(sort, page, filters)
+    : month ? '?month=' + month + (after ? '&after=' + after.id : '') : pagination;
 const poster = mediaPath(clip.id, clip.poster_key, clip.visibility);
 const opening = clip.first_key ? mediaPath(clip.id, clip.first_key, clip.visibility) : poster;
 const date = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
@@ -33,18 +40,41 @@ const date = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' 
 ---
 <ArchiveLayout title={`Clip · ${date} · 7 seconds`} canonicalPath={'/clips/' + clip.id}
     shareImage={poster} description={clip.description ?? undefined}>
-    <a class="back-link" href={back}>← Clips</a>
+    <a class="back-link" href={back} rel={fromGallery ? 'nofollow' : undefined}>← {fromGallery ? 'Gallery' : 'Clips'}</a>
     <article class="photo-detail">
         <div class="detail-image">
             <ClipPlayer poster={opening} described={Boolean(clip.description)} src={mediaPath(clip.id, clip.full_key, clip.visibility)} />
         </div>
         {clip.description && <p id="clip-description" class="photo-description">{clip.description}</p>}
         <dl class="photo-metadata">
-            <div id="capture"><dt>Date:</dt><dd><time datetime={clip.captured_date}>{date}</time></dd></div>
+            <div id="capture"><dt>Date:</dt><dd>
+                <form action="/gallery" method="get">
+                    <input type="hidden" name="fromDate" value={clip.captured_date} />
+                    <input type="hidden" name="toDate" value={clip.captured_date} />
+                    <button type="submit" aria-label={`Find photos and clips taken on ${date}`}>
+                        <time datetime={clip.captured_date}>{date}</time>
+                    </button>
+                </form>
+            </dd></div>
             <div><dt>Time:</dt><dd>{clip.captured_time ? <time datetime={clip.captured_time}>{clip.captured_time}</time> : '—'}</dd></div>
-            <div><dt>Location:</dt><dd>{clip.city_label ?? '—'}</dd></div>
-            <div><dt>Camera:</dt><dd>{clip.camera ?? '—'}</dd></div>
-            {friend && <div><dt>People:</dt><dd>{people.map(name => name.split(' ')[0]).join(', ') || '—'}</dd></div>}
+            <div><dt>Location:</dt><dd>{clip.city_label ? (
+                <form action="/gallery" method="get">
+                    <button type="submit" name="location" value={clip.city_label}
+                        aria-label={`Find clips recorded in ${clip.city_label}`}>{clip.city_label}</button>
+                </form>
+            ) : '—'}</dd></div>
+            <div><dt>Camera:</dt><dd>{clip.camera_id && clip.camera ? (
+                <form action="/gallery" method="get">
+                    <button type="submit" name="camera" value={clip.camera_id}
+                        aria-label={`Find photos and clips taken with ${clip.camera}`}>{clip.camera}</button>
+                </form>
+            ) : clip.camera ?? '—'}</dd></div>
+            {friend && <div><dt>People:</dt><dd>{people.length ? people.map(({ id, firstName }, index) => (
+                <Fragment>{index > 0 && ', '}<form action="/gallery" method="get">
+                    <button type="submit" name="person" value={id}
+                        aria-label={`Find photos and clips of ${firstName}`}>{firstName}</button>
+                </form></Fragment>
+            )) : '—'}</dd></div>}
         </dl>
     </article>
     {(previous || next) && <nav class="photo-neighbors" aria-label="Clip navigation">

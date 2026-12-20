@@ -1,3 +1,4 @@
+import { published as publishedClips } from '../clips/queries';
 import { env } from 'cloudflare:workers';
 import { toOklab } from '../oklab';
 import type { GalleryFilters } from './filters';
@@ -79,16 +80,19 @@ function positiveFraction(value: string | undefined, fallback: number) {
     return parsed > 0 && parsed <= 1 ? parsed : fallback;
 }
 
-function photoFilters(filters: GalleryFilters, friend: boolean) {
+function mediaFilters(filters: GalleryFilters, friend: boolean, kind: 'photo' | 'clip') {
+    const table = kind === 'photo' ? 'photos' : 'clips';
+    const date = kind === 'photo' ? 'photos.date_taken' : 'clips.captured_date';
     const clauses: string[] = [];
     const values: (string | number)[] = [];
     const metadata = [
-        ['instr(lower(photos.description), lower(?)) > 0', filters.q],
-        ['photos.roll_id IN (SELECT id FROM rolls WHERE camera_id = ?)', filters.camera],
+        [`instr(lower(${table}.description), lower(?)) > 0`, filters.q],
+        [kind === 'photo' ? 'photos.roll_id IN (SELECT id FROM rolls WHERE camera_id = ?)' : 'clips.camera_id = ?', filters.camera],
         ['photos.roll_id IN (SELECT id FROM rolls WHERE film_stock_id = ?)', filters.film],
         ['photos.roll_id = ?', filters.roll],
-        ['photos.date_taken >= ?', filters.fromDate],
-        ['substr(photos.date_taken, 1, 10) <= ?', filters.toDate],
+        ['clips.city_label = ?', filters.location],
+        [`${date} >= ?`, filters.fromDate],
+        [kind === 'photo' ? 'substr(photos.date_taken, 1, 10) <= ?' : 'clips.captured_date <= ?', filters.toDate],
     ] as const;
     for (const [clause, value] of metadata) {
         if (!value) continue;
@@ -96,10 +100,10 @@ function photoFilters(filters: GalleryFilters, friend: boolean) {
         values.push(value);
     }
     if (friend && filters.people?.length) {
-        clauses.push(`photos.id IN (
-            SELECT photo_id FROM photo_people
+        clauses.push(`${table}.id IN (
+            SELECT ${kind}_id FROM ${kind}_people
             WHERE person_id IN (SELECT value FROM json_each(?))
-            GROUP BY photo_id HAVING count(*) = ?
+            GROUP BY ${kind}_id HAVING count(*) = ?
         )`);
         const people = [...new Set(filters.people)];
         values.push(JSON.stringify(people), people.length);
@@ -107,7 +111,7 @@ function photoFilters(filters: GalleryFilters, friend: boolean) {
     return { sql: clauses.map((clause) => `AND ${clause}`).join('\n'), values };
 }
 
-function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rollId?: string) {
+function colorMatches(hex: string, filters: GalleryFilters, friend: boolean) {
     const { lab_l: l, lab_a: a, lab_b: b } = toOklab(
         parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16),
     );
@@ -116,7 +120,7 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
     const lowerLightness = l - distance - Number.EPSILON;
     const upperLightness = l + distance + Number.EPSILON;
     const coverage = positiveFraction(env.COLOR_MIN_COVERAGE, 0);
-    const match = photoFilters(filters, friend);
+    const match = mediaFilters(filters, friend, 'photo');
     return {
         sql: `WITH matches AS MATERIALIZED (
             SELECT photo_colors.photo_id, SUM(proportion ORDER BY photo_colors.rank) AS color_coverage
@@ -125,7 +129,6 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
             WHERE lab_l BETWEEN ? AND ?
                 AND (lab_l - ?) * (lab_l - ?) + (lab_a - ?) * (lab_a - ?) + (lab_b - ?) * (lab_b - ?) <= ?
             AND ${visiblePublished(friend)}
-            ${rollId ? 'AND photos.roll_id = ?' : ''}
             ${match.sql}
             GROUP BY photo_colors.photo_id
         ), qualified AS (
@@ -136,7 +139,7 @@ function colorMatches(hex: string, filters: GalleryFilters, friend: boolean, rol
         )`,
         values: [
             lowerLightness, upperLightness, l, l, a, a, b, b, distance ** 2,
-            ...(rollId ? [rollId] : []), ...match.values, coverage,
+            ...match.values, coverage,
         ],
     };
 }
@@ -150,26 +153,59 @@ export async function listPublicRollPhotos(rollId: string, friend = false) {
     return results;
 }
 
-export async function listPublicPhotos(sort: PhotoSort, page: number, rollId?: string, filters: GalleryFilters = {}, friend = false) {
+export type GridClip = {
+    kind: 'clip';
+    id: string;
+    visibility: 'public' | 'private';
+    description: string | null;
+    width: number;
+    height: number;
+    poster_key: string;
+    preview_key: string;
+    poster_timestamp_ms: number;
+};
+export type GalleryItem = (GridPhoto & { kind?: 'photo' }) | GridClip;
+
+export async function listGallery(sort: PhotoSort, page: number, filters: GalleryFilters, friend: boolean):
+    Promise<{ photos: GalleryItem[]; hasNext: boolean }> {
     const pageArgs = [pageSize + 1, (page - 1) * pageSize];
     if (filters.color) {
-        const { sql, values } = colorMatches(filters.color, filters, friend, rollId);
+        const { sql, values } = colorMatches(filters.color, filters, friend);
         const { results } = await env.DB.prepare(`
             ${sql} SELECT * FROM qualified ORDER BY ${colorOrder} LIMIT ? OFFSET ?
         `).bind(...values, ...pageArgs).all<GalleryPhoto>();
         return { photos: results.slice(0, pageSize), hasNext: results.length > pageSize };
     }
+
+    const media = filters.media ?? 'all';
     const order = sort === 'oldest' ? 'ASC' : 'DESC';
-    const match = photoFilters(filters, friend);
-    const result = await env.DB.prepare(`
-        SELECT ${galleryColumns} FROM photos
-        WHERE ${visiblePublished(friend)}
-        ${rollId ? 'AND photos.roll_id = ?' : ''}
-        ${match.sql}
-        ORDER BY sort_date ${order}, photos.id ${order}
+    const queries: string[] = [];
+    const args: (number | string)[] = [];
+    if (media !== 'clips') {
+        const match = mediaFilters(filters, friend, 'photo');
+        queries.push(`
+            SELECT ${gridColumns}, 'photo' AS kind, ${sortDate} AS sort_date, '' AS sort_time,
+                NULL AS poster_key, NULL AS preview_key, NULL AS poster_timestamp_ms
+            FROM photos WHERE ${visiblePublished(friend)} ${match.sql}`);
+        args.push(...match.values);
+    }
+    if (media !== 'photos') {
+        const match = mediaFilters(filters, friend, 'clip');
+        queries.push(`
+            SELECT id, visibility, NULL AS title, description, NULL AS frame_number, width, height,
+                NULL AS small_key, NULL AS medium_key, NULL AS large_key,
+                'clip' AS kind, captured_date AS sort_date, sort_time, poster_key, preview_key, poster_timestamp_ms
+            FROM clips WHERE ${publishedClips(friend)} ${match.sql}`);
+        args.push(...match.values);
+    }
+    const orderColumns = media === 'photos' ? ['sort_date', 'id'] : ['sort_date', 'sort_time', 'id'];
+    if (media === 'all') orderColumns.push('kind');
+    const { results } = await env.DB.prepare(`
+        ${queries.join(' UNION ALL ')}
+        ORDER BY ${orderColumns.map(column => column + ' ' + order).join(', ')}
         LIMIT ? OFFSET ?
-    `).bind(...(rollId ? [rollId] : []), ...match.values, ...pageArgs).all<GalleryPhoto>();
-    return { photos: result.results.slice(0, pageSize), hasNext: result.results.length > pageSize };
+    `).bind(...args, ...pageArgs).all<GalleryItem>();
+    return { photos: results.slice(0, pageSize), hasNext: results.length > pageSize };
 }
 
 type Facet = { id: string; label: string };
@@ -182,10 +218,30 @@ export async function getFriendPeopleOptions(friend: boolean) {
             SELECT 1 FROM photo_people
             JOIN photos ON photos.id = photo_people.photo_id
             WHERE photo_people.person_id = people.id AND ${visiblePublished(friend)}
+        ) OR EXISTS (
+            SELECT 1 FROM clip_people JOIN clips ON clips.id = clip_people.clip_id
+            WHERE clip_people.person_id = people.id AND ${publishedClips(friend)}
         )
         ORDER BY normalized_name, people.id
     `).all<Facet>();
     return results;
+}
+
+// Seek to the next distinct label instead of scanning every clip for the dropdown.
+export async function getClipLocations(friend: boolean) {
+    const index = friend ? 'clips_friend_location_idx' : 'clips_public_location_idx';
+    const { results } = await env.DB.prepare(`
+        WITH RECURSIVE locations(label) AS (
+            SELECT ''
+            UNION ALL
+            SELECT (SELECT city_label FROM clips INDEXED BY ${index}
+                    WHERE ${publishedClips(friend)} AND city_label IS NOT NULL AND city_label > locations.label
+                    ORDER BY city_label LIMIT 1)
+            FROM locations WHERE label IS NOT NULL
+        )
+        SELECT label FROM locations WHERE label <> '' ORDER BY label COLLATE NOCASE
+    `).all<{label: string}>();
+    return results.map(({label}) => ({id: label, label}));
 }
 
 export async function getPublicFilterOptions(friend = false) {
@@ -197,15 +253,31 @@ export async function getPublicFilterOptions(friend = false) {
         JOIN cameras ON rolls.camera_id = cameras.id
         JOIN film_stocks ON rolls.film_stock_id = film_stocks.id
         WHERE EXISTS (SELECT 1 FROM photos WHERE photos.roll_id = rolls.id AND ${visiblePublished(friend)})
+        UNION ALL
+        SELECT NULL, NULL, cameras.id, cameras.manufacturer || ' ' || cameras.model, NULL, NULL
+        FROM cameras WHERE EXISTS (
+            SELECT 1 FROM clips WHERE clips.camera_id = cameras.id AND ${publishedClips(friend)}
+        )
     `).all<{
-        roll_id: string; roll_name: string; camera_id: string; camera_name: string; film_id: string; film_name: string;
+        roll_id: string | null; roll_name: string | null; camera_id: string; camera_name: string;
+        film_id: string | null; film_name: string | null;
     }>();
     const items = (id: 'roll_id' | 'camera_id' | 'film_id', name: 'roll_name' | 'camera_name' | 'film_name'): Facet[] =>
-        [...new Map(results.map((row) => [row[id], row[name]])).entries()]
+        [...new Map(results.filter(row => row[id] != null).map(row => [row[id]!, row[name]!])).entries()]
             .map(([itemId, label]) => ({ id: itemId, label }))
             .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id));
+    // Roll rows and clip rows are already scoped to this viewer's published media.
+    const photoCameras = new Set<string>();
+    const clipCameras = new Set<string>();
+    for (const row of results) {
+        const cameras = row.roll_id === null ? clipCameras : photoCameras;
+        cameras.add(row.camera_id);
+    }
     return {
-        cameras: items('camera_id', 'camera_name'),
+        cameras: items('camera_id', 'camera_name').map(camera => ({
+            ...camera,
+            media: !photoCameras.has(camera.id) ? 'clips' : clipCameras.has(camera.id) ? 'all' : 'photos',
+        })),
         films: items('film_id', 'film_name'),
         rolls: items('roll_id', 'roll_name'),
     };

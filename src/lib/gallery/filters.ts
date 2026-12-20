@@ -1,5 +1,5 @@
-const filterKeys = ['q', 'camera', 'film', 'roll', 'fromDate', 'toDate', 'color'] as const;
-export type GalleryFilters = Partial<Record<typeof filterKeys[number], string>> & { people?: string[] };
+const filterKeys = ['q', 'camera', 'film', 'roll', 'fromDate', 'toDate', 'color', 'location'] as const;
+export type GalleryFilters = Partial<Record<typeof filterKeys[number], string>> & { people?: string[]; media?: 'all' | 'photos' | 'clips' };
 
 export function isGallerySearch(params: URLSearchParams, filters: GalleryFilters) {
     return Boolean(params.get('sort')?.trim()) || Object.keys(filters).length > 0
@@ -31,7 +31,7 @@ export function getGalleryFilters(params: URLSearchParams, friend = false): Gall
     const filters: GalleryFilters = {};
     for (const key of filterKeys) {
         const value = params.get(key)?.trim();
-        if (!value || value.length > 160) continue;
+        if (!value || value.length > (key === 'location' ? 300 : 160)) continue;
         if ((key === 'fromDate' || key === 'toDate') && !isDate(value)) continue;
         if (key === 'color') {
             const hex = value.toLowerCase().replace(/^#/, '');
@@ -46,6 +46,12 @@ export function getGalleryFilters(params: URLSearchParams, friend = false): Gall
             /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)))];
         if (people.length) filters.people = people;
     }
+    const media = params.get('media');
+    if (media === 'all' || media === 'photos' || media === 'clips') filters.media = media;
+    if (filters.film || filters.roll || filters.color) {
+        filters.media = 'photos';
+        delete filters.location;
+    } else if (filters.location) filters.media = 'clips';
     return filters;
 }
 
@@ -55,6 +61,7 @@ export function filterQuery(filters: GalleryFilters) {
         const value = filters[key];
         if (value) params.set(key, value);
     }
+    if (filters.media) params.set('media', filters.media);
     for (const id of filters.people ?? []) params.append('person', id);
     return params;
 }

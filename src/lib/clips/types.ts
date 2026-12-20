@@ -21,5 +21,6 @@ export type ClipDetail = Omit<ClipCard, 'preview_key' | 'poster_timestamp_ms' | 
     full_key: string;
     description: string | null;
     city_label: string | null;
+    camera_id: string | null;
     camera: string | null;
 };

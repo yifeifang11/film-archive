@@ -31,6 +31,7 @@ const formattedDate = validDay
     ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(captureDate)
     : photo.date_taken;
 const backPath = fromRoll && rollPath ? rollPath : '/gallery';
+const backAnchor = Object.keys(filters).length ? '#photo-' + encodeURIComponent(photo.id) : '';
 const backLabel = fromRoll ? photo.roll_name : 'Gallery';
 
 function formatCoverage(proportion: number) {
@@ -42,7 +43,7 @@ function formatCoverage(proportion: number) {
 ---
 
 <ArchiveLayout {...metadata} canonicalPath={photoHref(photo.id)} shareImage={photo.visibility === 'public' ? image.src : undefined}>
-    <a class="back-link" href={galleryHref(backPath, sort, page, filters)}>← {backLabel}</a>
+    <a class="back-link" href={galleryHref(backPath, sort, page, filters) + backAnchor} rel={backAnchor ? 'nofollow' : undefined}>← {backLabel}</a>
     <article class="photo-detail">
         <div class="detail-image">
             <img {...image}

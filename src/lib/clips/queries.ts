@@ -1,6 +1,6 @@
 import type { ClipCard, ClipDetail, ClipPosition } from './types';
 
-function published(friend: boolean) {
+export function published(friend: boolean) {
     return friend ? "clips.status = 'published'" : "clips.status = 'published' AND clips.visibility = 'public'";
 }
 
@@ -35,7 +35,7 @@ export async function listClips(db: D1Database, friend: boolean, after?: ClipPos
 export function findClip(db: D1Database, id: string, friend: boolean) {
     return db.prepare(`
         SELECT clips.id, captured_date, captured_time, visibility, poster_key, full_key, first_key,
-            clips.description, clips.city_label, cameras.manufacturer || ' ' || cameras.model AS camera
+            clips.description, clips.city_label, clips.camera_id, cameras.manufacturer || ' ' || cameras.model AS camera
         FROM clips LEFT JOIN cameras ON camera_id = cameras.id
         WHERE clips.id = ? AND ${published(friend)}
     `).bind(id).first<ClipDetail>();
@@ -44,11 +44,12 @@ export function findClip(db: D1Database, id: string, friend: boolean) {
 export async function clipPeople(db: D1Database, id: string, friend: boolean) {
     if (!friend) return [];
     const { results } = await db.prepare(`
-        SELECT full_name FROM clips JOIN clip_people ON clip_id = clips.id
+        SELECT people.id, substr(full_name, 1, instr(full_name || ' ', ' ') - 1) AS firstName
+        FROM clips JOIN clip_people ON clip_id = clips.id
         JOIN people ON people.id = person_id
         WHERE clips.id = ? AND clips.status = 'published' ORDER BY normalized_name
-    `).bind(id).all<{ full_name: string }>();
-    return results.map(row => row.full_name);
+    `).bind(id).all<{ id: string; firstName: string }>();
+    return results;
 }
 
 export function clipNeighbor(db: D1Database, friend: boolean, position: ClipPosition, direction: 'older' | 'newer', offset = 0, month?: string) {

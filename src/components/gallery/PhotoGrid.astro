@@ -1,13 +1,14 @@
 ---
 import { responsivePhoto } from '../../lib/gallery/images';
-import { galleryHref, photoHref } from '../../lib/gallery/links';
+import { galleryClipQuery, galleryHref, photoHref } from '../../lib/gallery/links';
 import type { PhotoSort } from '../../lib/gallery/links';
 import type { GalleryFilters } from '../../lib/gallery/filters';
 import { photoLabel } from '../../lib/gallery/photos';
-import type { GridPhoto } from '../../lib/gallery/photos';
+import { mediaPath } from '../../lib/clips/assets';
+import type { GalleryItem } from '../../lib/gallery/photos';
 
 interface Props {
-    photos: GridPhoto[];
+    photos: GalleryItem[];
     sort: PhotoSort;
     page?: number;
     hasNext?: boolean;
@@ -24,7 +25,7 @@ const sizes = fromRoll
     : '(min-width: 92rem) 456px, (min-width: 64rem) 31vw, (min-width: 48rem) 47vw, 96vw';
 ---
 
-{!fromRoll && !filters.color && <nav class="sort-links" aria-label="Sort photographs">
+{!fromRoll && !filters.color && <nav class="sort-links" aria-label="Sort results">
     <a href={galleryHref(path, 'newest', 1, filters)} rel={filtered ? 'nofollow' : undefined} aria-current={sort === 'newest' ? 'true' : undefined}>Newest first</a>
     <a href={galleryHref(path, 'oldest', 1, filters)} rel="nofollow" aria-current={sort === 'oldest' ? 'true' : undefined}>Oldest first</a>
 </nav>}
@@ -32,10 +33,22 @@ const sizes = fromRoll
 {photos.length ? (
     <ul class:list={['photo-grid', { 'roll-photo-grid': fromRoll }]}>
         {photos.map((photo, index) => {
+            if (photo.kind === 'clip') {
+                const href = '/clips/' + encodeURIComponent(photo.id) + galleryClipQuery(sort, page, filters);
+                return <li class="gallery-clip" id={'clip-' + photo.id}>
+                    <a class="photo-card" href={href} rel="nofollow"
+                        aria-label={photo.description ? 'Clip: ' + photo.description : 'Play clip'}
+                        data-preview-start={photo.poster_timestamp_ms / 1000}
+                        data-preview={mediaPath(photo.id, photo.preview_key, photo.visibility)}>
+                        <img src={mediaPath(photo.id, photo.poster_key, photo.visibility)} alt=""
+                            width={photo.width} height={photo.height} loading={index < 2 ? 'eager' : 'lazy'} />
+                    </a>
+                </li>;
+            }
             const image = responsivePhoto(photo, false);
             return (
-                <li>
-                    <a class="photo-card" href={photoHref(photo.id, sort, fromRoll, filters, page)}>
+                <li id={filtered ? 'photo-' + photo.id : undefined}>
+                    <a class="photo-card" rel={filtered ? 'nofollow' : undefined} href={photoHref(photo.id, sort, fromRoll, filters, page)}>
                         <img
                             {...image}
                             width={photo.width}
@@ -51,7 +64,7 @@ const sizes = fromRoll
             );
         })}
     </ul>
-) : <p class="archive-empty">{Object.keys(filters).length ? 'No photographs match these filters.' : 'No published photographs yet.'}</p>}
+) : <p class="archive-empty">{filtered ? 'No results match these filters.' : fromRoll ? 'No published photographs yet.' : 'No published photos or clips yet.'}</p>}
 
 {(page > 1 || hasNext) && (
     <nav class="archive-pagination" aria-label="Gallery pages">

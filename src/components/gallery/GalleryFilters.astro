@@ -9,33 +9,49 @@ interface Props {
     filters: GalleryFilters;
     options: Awaited<ReturnType<typeof getPublicFilterOptions>>;
     sort: PhotoSort;
+    locations: { id: string; label: string }[];
     people?: { id: string; label: string }[];
 }
 
-const { filters, options, sort, people } = Astro.props;
+const { filters, options, sort, people, locations } = Astro.props;
 const { color, ...otherFilters } = filters;
+const photoOnly = Boolean(filters.film || filters.roll || color);
+const media = photoOnly ? 'all' : filters.media ?? 'all';
 const selectedPeople = people?.filter(({ id }) => filters.people?.includes(id)).length ?? 0;
 const selects = [
     { name: 'camera', label: 'Camera', options: options.cameras, empty: 'Any camera' },
     { name: 'film', label: 'Film stock', options: options.films, empty: 'Any film stock' },
+    { name: 'location', label: 'Location', options: locations, empty: 'Any location' },
     { name: 'roll', label: 'Roll', options: options.rolls, empty: 'Any roll' },
 ] as const;
 ---
 
-<form class="gallery-filters" action="/gallery" method="get" role="search" aria-label="Search and filter photos">
+<form class="gallery-filters" action="/gallery" method="get" role="search" aria-label="Search photos and clips">
     {sort === 'oldest' && !color && <input type="hidden" name="sort" value={sort} />}
     <div class="filter-field search-field">
         <label for="gallery-search">Search descriptions</label>
         <input id="gallery-search" name="q" type="search" maxlength="160" value={filters.q ?? ''} />
     </div>
+    <fieldset class="filter-field" data-media hidden={photoOnly} disabled={photoOnly}>
+        <label for="gallery-media">Media type</label>
+        <select id="gallery-media" name="media">
+            <option value="all" selected={media === 'all'}>All</option>
+            <option value="photos" selected={media === 'photos'}>Photos</option>
+            <option value="clips" selected={media === 'clips'}>Clips</option>
+        </select>
+    </fieldset>
     {selects.map(({ name, label, options, empty }) => (
-        <div class="filter-field">
+        <fieldset class="filter-field" data-photo-only={name === 'film' || name === 'roll' ? '' : undefined}
+            data-clip-only={name === 'location' ? '' : undefined}>
             <label for={`gallery-${name}`}>{label}</label>
             <select name={name} id={`gallery-${name}`}>
                 <option value="">{empty}</option>
-                {options.map(({ id, label }) => <option value={id} selected={filters[name] === id}>{label}</option>)}
+                {options.map(option => (
+                    <option value={option.id} data-media={'media' in option ? option.media : undefined}
+                        selected={filters[name] === option.id}>{option.label}</option>
+                ))}
             </select>
-        </div>
+        </fieldset>
     ))}
     <div class="filter-field">
         <label for="gallery-start">Taken from</label>
@@ -45,13 +61,13 @@ const selects = [
         <label for="gallery-end">Taken through</label>
         <input id="gallery-end" name="toDate" type="date" value={filters.toDate ?? ''} />
     </div>
-    <div class="filter-field gallery-color-field">
+    <fieldset class="filter-field gallery-color-field" data-photo-only>
         <span class="color-field-label">Color</span>
         <ColorPicker initialColor={color} client:only="react">
             <input slot="fallback" aria-label="Color hex code" name="color" value={color ?? ''}
                 placeholder="#8A2432" pattern="#?[0-9A-Fa-f]{6}" />
         </ColorPicker>
-    </div>
+    </fieldset>
     {people && (
         <div class="filter-field">
             <span class="color-field-label" id="gallery-people-label">People</span>
@@ -95,6 +111,48 @@ const selects = [
 )}
 
 <script>
+    const form = document.querySelector<HTMLFormElement>('.gallery-filters')!;
+    const mediaField = form.querySelector<HTMLFieldSetElement>('[data-media]')!;
+    const mediaSelect = form.querySelector<HTMLSelectElement>('#gallery-media')!;
+    const locationField = form.querySelector<HTMLFieldSetElement>('[data-clip-only]')!;
+    const locationSelect = form.querySelector<HTMLSelectElement>('#gallery-location')!;
+    const photoFields = form.querySelectorAll<HTMLFieldSetElement>('[data-photo-only]');
+
+    const cameraSelect = form.querySelector<HTMLSelectElement>('#gallery-camera')!;
+    const cameras = Array.from(cameraSelect.options);
+    let cameraScope = 'all';
+
+    function syncMedia() {
+        const media = mediaSelect.value;
+        const clipsOnly = media === 'clips' || (media !== 'photos' && !!locationSelect.value);
+        const photoOnly = !clipsOnly && Array.from(photoFields).some(field =>
+            field.querySelector<HTMLInputElement | HTMLSelectElement>('select, input[name="color"]')?.value.trim()
+        );
+
+        // Only independent filters narrow the camera list, so users can switch cameras directly.
+        const scope = clipsOnly ? 'clips' : photoOnly ? 'photos' : media;
+        if (scope !== cameraScope) {
+            const current = cameraSelect.value;
+            const available = cameras.filter(({ dataset }) =>
+                !dataset.media || scope === 'all' || dataset.media === 'all' || dataset.media === scope
+            );
+            cameraSelect.replaceChildren(...available);
+            cameraSelect.value = available.some(option => option.value === current) ? current : '';
+            cameraScope = scope;
+        }
+
+        const camera = cameraSelect.selectedOptions[0]?.dataset.media;
+        mediaField.disabled = mediaField.hidden = photoOnly || camera === 'photos' || camera === 'clips';
+        locationField.disabled = locationField.hidden = scope === 'photos' || camera === 'photos';
+        for (const field of photoFields) {
+            field.disabled = field.hidden = clipsOnly || camera === 'clips';
+        }
+    }
+    form.addEventListener('gallery-color-change', syncMedia);
+    form.addEventListener('change', syncMedia);
+    window.addEventListener('pageshow', syncMedia);
+    syncMedia();
+
     const picker = document.querySelector<HTMLDetailsElement>('[data-people-filter]');
     const search = picker?.querySelector<HTMLInputElement>('input[type="search"]');
     const options = Array.from(picker?.querySelectorAll<HTMLElement>('[data-person-option]') ?? []);
@@ -158,7 +216,8 @@ const selects = [
         background: #fffdf8;
         box-shadow: 0 0.3rem 0.7rem #0002;
     }
-    fieldset { min-width: 0; max-height: 12rem; margin: 0; padding: 0; border: 0; overflow: auto; }
+    fieldset.filter-field { padding: 0; margin: 0; border: 0; }
+    .people-options fieldset { min-width: 0; max-height: 12rem; margin: 0; padding: 0; border: 0; overflow: auto; }
     fieldset label:not([hidden]) { display: flex; align-items: center; gap: 0.5rem; padding-block: 0.25rem; }
     fieldset input[type="checkbox"] { width: auto; min-height: auto; }
 </style>

@@ -4,7 +4,7 @@ import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
 import PhotoGrid from '../../components/gallery/PhotoGrid.astro';
 import GalleryFilters from '../../components/gallery/GalleryFilters.astro';
 import { getGalleryFilters, isGallerySearch } from '../../lib/gallery/filters';
-import { getFriendPeopleOptions, getGalleryParams, getPublicFilterOptions, isPublicWorker, listPublicPhotos } from '../../lib/gallery/photos';
+import { getClipLocations, getFriendPeopleOptions, getGalleryParams, getPublicFilterOptions, isPublicWorker, listGallery } from '../../lib/gallery/photos';
 import { galleryHref } from '../../lib/gallery/links';
 import { responsivePhoto } from '../../lib/gallery/images';
 
@@ -15,27 +15,34 @@ if (!isPublicWorker()) return new Response('Not found.', { status: 404, headers:
 const { sort, page } = getGalleryParams(Astro.url);
 const filters = getGalleryFilters(Astro.url.searchParams, Astro.locals.friend);
 const search = isGallerySearch(Astro.url.searchParams, filters);
-const [gallery, options, people] = await Promise.all([
-    listPublicPhotos(sort, page, undefined, filters, Astro.locals.friend),
+const [gallery, options, people, locations] = await Promise.all([
+    listGallery(sort, page, filters, Astro.locals.friend),
     getPublicFilterOptions(Astro.locals.friend),
     getFriendPeopleOptions(Astro.locals.friend),
+    getClipLocations(Astro.locals.friend),
 ]);
 if (page > 1 && !gallery.photos.length) return Astro.redirect(galleryHref('/gallery', sort, 1, filters), 302);
-const cover = gallery.photos.find((photo) => photo.visibility === 'public');
+const cover = gallery.photos.find(item => item.kind !== 'clip' && item.visibility === 'public');
 const title = search ? 'Gallery Search | 7 seconds'
-    : `Film Photography Gallery${page > 1 ? ` — Page ${page}` : ''} | 7 seconds`;
+    : `Film Photos and Clips${page > 1 ? ` — Page ${page}` : ''} | 7 seconds`;
 const description = page > 1
-    ? `Page ${page} of photographs from the 7 seconds film photography archive.`
+    ? `Page ${page} of film photos and clips from the 7 seconds archive.`
     : descriptions.gallery;
 ---
 
 <ArchiveLayout {title}
     description={search ? undefined : description}
     canonicalPath={search ? undefined : galleryHref('/gallery', sort, page)}
-    shareImage={!search && cover ? responsivePhoto(cover, true).src : undefined}
+    shareImage={!search && cover && cover.kind !== 'clip' ? responsivePhoto(cover, true).src : undefined}
     noindex={search}>
     <div class="search-gallery">
-        <GalleryFilters {filters} {options} {sort} {people} />
+        <GalleryFilters {locations} {filters} {options} {sort} {people} />
         <PhotoGrid {...gallery} {sort} {page} {filters} path="/gallery" />
     </div>
 </ArchiveLayout>
+
+<script>
+    import { clipPreviews } from '../../components/gallery/clipPreviews';
+    const clips = document.querySelectorAll<HTMLAnchorElement>('.photo-grid a[data-preview]');
+    if (clips.length) clips.forEach(clipPreviews(false));
+</script>
