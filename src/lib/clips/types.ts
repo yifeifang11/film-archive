@@ -1,6 +1,6 @@
 export type ClipVisibility = 'public' | 'private';
 export type ClipStatus = 'processing' | 'draft' | 'published' | 'archived' | 'failed';
-export type ClipAsset = 'full' | 'preview' | 'poster';
+export type ClipAsset = 'full' | 'preview' | 'poster' | 'first';
 export type ClipPosition = {
     id: string;
     captured_date: string;
@@ -17,7 +17,9 @@ export type ClipCard = ClipPosition & {
 };
 
 export type ClipDetail = Omit<ClipCard, 'preview_key' | 'poster_timestamp_ms' | 'width' | 'height'> & {
+    first_key: string | null;
     full_key: string;
     description: string | null;
+    city_label: string | null;
     camera: string | null;
 };

@@ -57,6 +57,7 @@ test('restricted concurrent reservations and verified finalize preserve edited r
     const [a,b] = await Promise.all(responses.map(r=>r.json()));
     assert.equal(a.status,'processing',JSON.stringify(a));
     assert.equal(a.id,b.id);
+    assert.equal(a.firstFrame,true);
     assert.equal((await call(env,{...reserve,selection:{...selection,visibility:'public'}})).status,409);
     const other = await call(env,{...reserve,selection:{...selection,startFrame:52,visibility:'public',model:'Unknown'}});
     assert.notEqual((await other.json()).id,a.id);
@@ -70,7 +71,7 @@ test('restricted concurrent reservations and verified finalize preserve edited r
         const bytes = Buffer.from(variant);
         const checksum = createHash('sha256').update(bytes).digest('hex');
         assets[variant] = { bytes:bytes.length,checksum };
-        if (variant === 'poster') assert.equal((await finish()).status,422);
+        if (variant === 'first') assert.equal((await finish()).status,422);
         await env.PRIVATE_CLIPS.put(clipAssetKey(a.id,encoding,variant),bytes,
             {sha256:checksum,httpMetadata:{contentType:mime[variant]}});
     }
@@ -80,6 +81,7 @@ test('restricted concurrent reservations and verified finalize preserve edited r
     assert.equal((await read())?.status,'processing');
     const result = await finish();
     assert.equal(result.status,201,await result.text());
+    assert.equal((await read())?.first_checksum,assets.first.checksum);
     assert.equal((await read())?.capture_date_confirmed,0);
     assert.equal((await read())?.status,'draft');
     await db.prepare(`UPDATE clips SET description='curated', status='published', published_at=CURRENT_TIMESTAMP,
@@ -129,8 +131,8 @@ test('real Canon selections resume after a partial upload without changing the o
         assert.equal((await run(s)).status,'draft');
         assert.equal((await run(s)).status,'skipped');
     }
-    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,3);
-    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,3);
+    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,variants.length);
+    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,variants.length);
     assert.equal(await sha256(source),metadata.checksum);
 });
 
@@ -174,7 +176,7 @@ test('local import persists isolated drafts, verifies retries and skips duplicat
                 const bytes = Buffer.from(variant);
                 await writeFile(path,bytes);
                 assets[variant] = {bytes:bytes.length,checksum:createHash('sha256').update(bytes).digest('hex')};
-                if (variant === 'poster') await assert.rejects(client.request(item,final));
+                if (variant === 'first') await assert.rejects(client.request(item,final));
                 await client.put(reservation,variant,path,assets[variant]);
                 await client.put(reservation,variant,path,assets[variant]);
             }
@@ -188,7 +190,7 @@ test('local import persists isolated drafts, verifies retries and skips duplicat
         assert.equal(await DB.prepare("SELECT count(*) n FROM clips WHERE status='draft'").first('n'),2);
         for (const [visibility,bucket] of [['private',PRIVATE_CLIPS],['public',PUBLIC_CLIPS]] as const) {
             const id = await DB.prepare('SELECT id FROM clips WHERE visibility=?').bind(visibility).first<string>('id');
-            assert.equal((await bucket.list()).objects.length,3);
+            assert.equal((await bucket.list()).objects.length,variants.length);
             for (const variant of variants) assert.ok(await bucket.head(clipAssetKey(id!,encoding,variant)));
         }
     } finally { await check.dispose(); }

@@ -6,7 +6,7 @@
     display: flex;
     padding: 0.2rem;
     border-radius: 0.45rem;
-    background: color-mix(in srgb, var(--background) 70%, transparent);
+    background: var(--menu-background);
 }
 .roll-views a {
     display: inline-flex;

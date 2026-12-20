@@ -1,8 +1,8 @@
 import type { ClipAsset, ClipVisibility } from './types';
 
-export const variants = ['full', 'preview', 'poster'] as const;
+export const variants = ['full', 'preview', 'poster', 'first'] as const;
 export const encoding = 'canon-50-v1';
-export const mime = { full: 'video/mp4', preview: 'video/mp4', poster: 'image/webp' };
+export const mime = { full: 'video/mp4', preview: 'video/mp4', poster: 'image/webp', first: 'image/webp' };
 export type Manifest = Record<ClipAsset, { bytes: number; checksum: string }>;
 export type Selection = {
     filename: string;
@@ -16,7 +16,7 @@ export type Selection = {
     recordedAt: string | null;
     timezone: string | null;
 };
-export type Reservation = { id: string; status: 'processing' | 'existing' | 'draft'; visibility: ClipVisibility };
+export type Reservation = { firstFrame?: boolean; id: string; status: 'processing' | 'existing' | 'draft'; visibility: ClipVisibility };
 
 // Use UTC arithmetic solely to increment a local calendar value without host DST rules.
 export function captureTime({ recordedAt, startFrame }: Pick<Selection,'recordedAt' | 'startFrame'>) {

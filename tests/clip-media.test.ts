@@ -29,11 +29,11 @@ async function setup(t: test.TestContext) {
         id,status,visibility,source_checksum,source_filename,source_duration_ms,selection_start_frame,
         timestamp_provenance,source_width,source_height,source_fps_num,source_fps_den,
         width,height,fps_num,fps_den,has_audio,encoding_version,verified_at,poster_timestamp_ms,
-        full_key,preview_key,poster_key,full_bytes,preview_bytes,poster_bytes,
-        full_checksum,preview_checksum,poster_checksum,captured_date,capture_date_confirmed)
+        full_key,preview_key,poster_key,first_key,full_bytes,preview_bytes,poster_bytes,first_bytes,
+        full_checksum,preview_checksum,poster_checksum,first_checksum,captured_date,capture_date_confirmed)
         VALUES (?, 'draft','public',?,'source.mp4',8000,0,'test',1920,1080,50,1,
-            1920,1080,50,1,1,'v1',CURRENT_TIMESTAMP,3500,?,?,?,10,10,10,?,?,?,'2026-01-01',1)`)
-        .bind(id,checksum,...variants.map(key),checksum,checksum,checksum).run();
+            1920,1080,50,1,1,'v1',CURRENT_TIMESTAMP,3500,?,?,?,?,10,10,10,10,?,?,?,?,'2026-01-01',1)`)
+        .bind(id,checksum,...variants.map(key),checksum,checksum,checksum,checksum).run();
     for (const variant of variants) {
         await env.PUBLIC_CLIPS.put(key(variant),data,{sha256:checksum,httpMetadata:{contentType:mime[variant]}});
     }
@@ -136,7 +136,7 @@ test('verification, warm cache revocation, failed purge recovery and archive', a
         return ok();
     });
     assert.equal(retry.status,'draft');
-    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,3);
+    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,variants.length);
     await publishClip(env,id);
     await changeClip(env,id,'archive',ok);
     assert.equal((await serve()).status,404);
@@ -161,7 +161,7 @@ test('moves fence concurrent writes, recover partial copies and purge failures, 
     await env.PUBLIC_CLIPS.put(key('preview'),data,{sha256:checksum,httpMetadata:{contentType:mime.preview}});
     await assert.rejects(changeClip(env,id,'private',async () => Response.json({success:false})),/purge failed/);
     assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,0);
-    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,3);
+    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,variants.length);
     const pending = await getStoredClip(db,id);
     assert.equal(pending?.status,'archived');
     assert.equal((await adminPreview(env,get(),id,'full')).status,404);
@@ -236,8 +236,8 @@ test('cleanup failure keeps a verified destination and retryable lease without e
     const pending = await getStoredClip(env.DB,id);
     assert.equal(pending?.pending,'private');
     assert.equal(pending?.status,'archived');
-    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,3);
-    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,3);
+    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,variants.length);
+    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,variants.length);
     assert.equal((await visitorMedia(env,get(),id,key('full'),'public',false)).status,404);
     assert.equal((await visitorMedia(env,get(),id,pending!.full_key,'private',true)).status,404);
     await changeClip(env,id,'private',ok);
@@ -322,9 +322,10 @@ test('poster validation, concurrent saves, failed writes and retryable cleanup p
     assert.equal(saved.status,'published');
     assert.notEqual(saved.poster_key,key('poster'));
     assert.equal(await env.PUBLIC_CLIPS.head(key('poster')),null);
-    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,3);
+    assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,variants.length);
     assert.equal(saved.full_key,key('full'));
     assert.equal(saved.preview_key,key('preview'));
+    assert.equal(saved.first_key,key('first'));
     assert.equal(await (await env.PUBLIC_CLIPS.get(key('full')))?.text(),data);
     await assert.rejects(replacePoster(env,id,req(),ok),/changed/);
     const version = posterVersion(id,saved.poster_key);
@@ -337,6 +338,43 @@ test('poster validation, concurrent saves, failed writes and retryable cleanup p
     await changeClip(env,id,'private',ok);
     const moved = (await clip())!;
     await replacePoster(env,id,req(posterVersion(id,moved.poster_key),'0'),async () => { throw Error('unexpected purge'); });
-    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,3);
+    assert.equal((await env.PRIVATE_CLIPS.list()).objects.length,variants.length);
     assert.equal((await env.PUBLIC_CLIPS.list()).objects.length,0);
+});
+
+test('city assignment, manual time overrides and clearing use original metadata', async t => {
+    const {editClip,listAdminClips} = await import('../src/lib/clips/admin.ts');
+    const env = await setup(t);
+    const {DB} = env;
+    await DB.prepare(`UPDATE clips SET source_recorded_at='2026:02:19 01:01:16',source_timezone='+01:00',
+        estimated_captured_at='2026-02-19T01:01:16.000' WHERE id=?`).bind(id).run();
+    const city = {label:'Chicago, Illinois, United States',zone:'America/Chicago',auto:true};
+    const read = async () => (await listAdminClips(DB,new URLSearchParams())).clips[0];
+    await assert.rejects(editClip(DB,id,{city:{...city,zone:'Invalid/Zone'}}),/city/);
+    await assert.rejects(editClip(DB,id,{city,captured_date:'2026-02-19'}),/preview/);
+    await editClip(DB,id,{city});
+    const result = await read();
+    assert.equal(result.city_label,city.label);
+    assert.equal(result.captured_date,'2026-02-18');
+    assert.equal(result.captured_time,'18:01:16');
+    assert.equal(result.capture_date_confirmed,0);
+    await editClip(DB,id,{captured_time:'12:30'});
+    assert.equal((await read()).city_auto_time,0);
+    await editClip(DB,id,{city:null});
+    const cleared = await read();
+    assert.equal(cleared.city_label,null);
+    assert.equal(cleared.captured_time,'01:01:16');
+    assert.equal(cleared.captured_date,'2026-02-19');
+    await editClip(DB,id,{city,capture_date_confirmed:true,captured_date:'2026-02-18',captured_time:'18:01:16'});
+    await publishClip(env,id);
+    const {findClip,listClips} = await import('../src/lib/clips/queries.ts');
+    for (const friend of [false,true]) {
+        const detail = await findClip(DB,id,friend);
+        const list = await listClips(DB,friend);
+        assert.equal(detail?.captured_date,'2026-02-18');
+        assert.equal(list.clips.length,1);
+        assert.equal(detail?.city_label,city.label);
+        assert.doesNotMatch(JSON.stringify(detail),/America\/Chicago|city_timezone/);
+        assert.doesNotMatch(JSON.stringify(list),/Chicago|city_label|city_timezone/);
+    }
 });

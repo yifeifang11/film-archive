@@ -48,7 +48,7 @@ Open the printed 127.0.0.1 URL in your browser. The port changes on restart. The
 
 1. Pick a recording and scrub or play with sound. Click **Start at playhead** or drag the yellow interval. Use **−1** and **+1** to adjust by 20 ms. **Replay 7s** previews the selection. The displayed end is exclusive. Browser playback timing is approximate. Processing verifies exact frame counts.
 2. Choose **Private** or **Public** for each excerpt and add it to the queue. Edit or remove pending items as needed. Queue changes are saved under `.clip-work/queues/` for the selected file or folder. Reopen the same location after a restart. Removing an entry only changes the local queue.
-3. **Review selections** performs a dry run and checks the original checksums. Choose **Process locally** to generate and verify the three assets. Interrupted work can be reviewed and retried. Keep the original recordings and back up the local manifests separately.
+3. **Review selections** performs a dry run and checks the original checksums. Choose **Process locally** to generate and verify the four assets. Interrupted work can be reviewed and retried. Keep the original recordings and back up the local manifests separately.
 4. Upload is disabled by default. With the restricted credentials below configured, adding `--push` alongside `--selector` enables **Upload drafts** after review and a separate confirmation. Only the selected derivatives and ingestion metadata leave the machine. Draft upload does not publish clips. Use one selector process per source location.
 
 ### Import drafts into the local dashboard
@@ -67,7 +67,7 @@ Refresh **Admin → Clips** at `/admin`, confirm the capture date and publish. C
 
 ### Local clip processing
 
-Migration `0013_clip_source_metadata.sql` retains reported make, model and source audio independently of any camera mapping. Apply through 0013 locally before using the endpoint. Install FFmpeg with libx264 and AAC, FFprobe and ExifTool on PATH. Sharp and the S3 client come from `npm ci`.
+Migration `0013_clip_source_metadata.sql` retains reported make, model and source audio independently of any camera mapping. Apply through 0015 locally before using the endpoint. Install FFmpeg with libx264 and AAC, FFprobe and ExifTool on PATH. Sharp and the S3 client come from `npm ci`.
 
 Pass one source MP4 and one or more zero-based start frames. Each selection requires its own visibility. At 50 fps each frame is 20 ms. The end is always 350 frames later. Omitting the mode runs a dry run.
 
@@ -79,13 +79,27 @@ CLIP_TEST_SOURCE=/path/to/source.MP4 npm test
 
 The optional integration tests need a representative Canon source longer than nine seconds, use disposable local storage and verify that the original hash remains unchanged. Without CLIP_TEST_SOURCE the media tests are skipped. The CLI checks the Canon profile (1920×1080 progressive SDR BT.709 limited-range H.264, CFR 50, optional stereo AAC-LC 48 kHz). It reads the camera clock without host timezone conversion. The estimated local date always needs confirmation before publication.
 
-`--process` writes only to the ignored `.clip-work/<source SHA-256>/<frame>/canon-50-v1/` directory. Keep this private and back up the manifests and originals independently. The verified manifest points to the generated full MP4, silent preview and WebP poster. Videos come directly from the source with 350 and 175 frames respectively. Audio and container timing may differ by up to 20 ms. Set CLIP_MAX_ASSET_BYTES in the shell to change the default 128 MiB per-file operational guard after reviewing outliers.
+`--process` writes only to the ignored `.clip-work/<source SHA-256>/<frame>/canon-50-v1/` directory. Keep this private and back up the manifests and originals independently. The verified manifest points to the generated full MP4, silent preview, selectable gallery poster and opening-frame WebP. Videos come directly from the source with 350 and 175 frames respectively. Audio and container timing may differ by up to 20 ms. Set CLIP_MAX_ASSET_BYTES in the shell to change the default 128 MiB per-file operational guard after reviewing outliers.
+
+### Local first-frame posters
+
+Apply migration `0015_clip_first_frame.sql` locally with `npx wrangler d1 migrations apply film-archive --local`. Run `node scripts/clips/backfill-first.ts --local` to populate missing first frames in local D1 and R2. It skips unfinished storage operations and unverified clips. Repeating the command skips completed clips. The command has no remote mode.
+
+New encodes and the local backfill both use the first decoded frame of the delivered MP4 to create a 1920 × 1080 WebP at quality 90. Only the individual player uses this image. The gallery and share cards keep the selected poster, which also remains the fallback for older clips. Older remote endpoints keep receiving just their three reserved objects until the schema and Workers are upgraded.
 
 ### Restricted draft ingestion
 
 Only `--push` enables remote writes. Review the dry run first. Configure a dedicated HTTPS endpoint ending in `/api/admin/clips/ingest` on the public Worker, its separate CLIP_INGEST_TOKEN secret, R2_ACCOUNT_ID, clip-only S3 credentials and matching environment-specific clip bucket names using the blank fields in `.env.ingest.example`. Store local values in ignored `.env.ingest`. Never use the photograph buckets. Verify the destination and keep both clip origins closed before pushing.
 
-Retry the same command after interruption. Reservation uses the original hash and frame, so a completed selection is skipped even after curation. In-progress selections require their original visibility. Each reservation owns three versioned keys before upload. Conditional writes preserve existing bytes. Finalization checks all sizes, MIME types and SHA-256 values before advancing to draft. A mismatch leaves the row processing. Restore the original verified files and retry. Investigate persistent conflicts against the reserved keys before cleanup. Do not delete objects referenced by a clip or a pending operation. The uploader never publishes or deletes remote assets.
+Retry the same command after interruption. Reservation uses the original hash and frame, so a completed selection is skipped even after curation. In-progress selections require their original visibility. Each reservation owns four versioned keys before upload. Conditional writes preserve existing bytes. Finalization checks all sizes, MIME types and SHA-256 values before advancing to draft. A mismatch leaves the row processing. Restore the original verified files and retry. Investigate persistent conflicts against the reserved keys before cleanup. Do not delete objects referenced by a clip or a pending operation. The uploader never publishes or deletes remote assets.
+
+### Clip cities and local time
+
+Apply migration `0014_clip_city.sql` before running the updated admin dashboard. Existing clips remain unchanged until edited. In **Clips**, search for a filming city and choose a result. The admin dashboard interprets the source clock as Europe/Paris, adds the excerpt offset, and shows the time at the filming location. Confirm the date before publishing. A camera kept on fixed winter time in summer needs manual correction. Editing either date or time switches to manual mode. Clearing the city restores the original excerpt estimate when available.
+
+Select several drafts or published clips on one inbox page to preview and confirm their corrected dates together. This replaces any manual times. Anyone who can view a clip can see its city label on the detail page. Time zones stay private. Corrected capture dates affect public clip ordering and month grouping.
+
+The browser loads a compressed, population-sorted subset of [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Searches run locally, and recent selections last until page reload. To refresh the catalog, download [cities1000.zip](https://download.geonames.org/export/dump/cities1000.zip) and [admin1CodesASCII.txt](https://download.geonames.org/export/dump/admin1CodesASCII.txt) and run `python3 scripts/build-cities.py cities1000.zip admin1CodesASCII.txt` from the project root.
 
 ### Clips dashboard
 
@@ -110,12 +124,12 @@ Phase 4 uses the existing schema through 0013. Both clip buckets must remain ina
 | GET `/api/admin/clips` | Access-protected inbox with status, visibility and page parameters |
 | PATCH `/api/admin/clips/:id` | Same-origin Access request with clip metadata and optional people |
 | POST, PATCH `/api/admin/clips/:id/poster` | Same-origin Access request to replace a poster or retry interrupted cleanup |
-| GET, HEAD `/api/admin/clips/:id/preview?variant=full` | Access-protected Worker, verified draft, published or archived clip. Accepts full, preview and poster |
+| GET, HEAD `/api/admin/clips/:id/preview?variant=full` | Access-protected Worker, verified draft, published or archived clip. Accepts full, preview, poster and first |
 | POST `/api/admin/clips/:id/publication` | Same-origin Access request with JSON action publish, unpublish or archive |
 | PATCH `/api/admin/clips/:id/visibility` | Same-origin Access request with JSON visibility public or private |
 | DELETE `/api/admin/clips/:id` | Same-origin Access request |
 
-Publishing verifies the three objects against the current keys, types, sizes and SHA-256 digests. It requires a draft and confirmed capture date. Private publication requires ALLOW_PRIVATE_PUBLICATION=true. Ingested dates start unconfirmed. Confirm the local date in the Clips editor before publishing. Unpublish returns a clip to draft and keeps the files. To republish an archived clip, unpublish it to draft first.
+Publishing verifies all associated objects against the current keys, types, sizes and SHA-256 digests. It requires a draft and confirmed capture date. Private publication requires ALLOW_PRIVATE_PUBLICATION=true. Ingested dates start unconfirmed. Confirm the local date in the Clips editor before publishing. Unpublish returns a clip to draft and keeps the files. To republish an archived clip, unpublish it to draft first.
 
 Moves, unpublish, archive and deletion temporarily hide the record and reserve a durable operation. Repeat the same API action after a failure. An interrupted lease expires after 15 minutes. A move verifies new versioned copies before switching references and deleting the old copies. A purge failure leaves the record hidden until retry. Do not manually clear pending rows. If an object is missing, restore the matching original derivative before retrying. Deletion removes the clip only after cleanup and purge.
 
@@ -123,7 +137,7 @@ Moves, unpublish, archive and deletion temporarily hide the record and reserve a
 
 Private and admin responses use private, no-store. Public assets allow 24 hours of browser caching. Previously downloaded bytes cannot be recalled. Range requests always bypass the explicit edge cache. Single closed, open and suffix ranges return 206. Malformed, multiple and unsatisfiable ranges return 416. If-Range requires a matching strong ETag to return a partial response. Each request checks current authorization before evaluating validators or looking up cached bytes.
 
-The optional 30-day Worker cache is off by default. Keep automatic CDN caching disabled on these routes. For isolated staging, configure CLIP_CACHE_ORIGIN on both Workers with the same canonical HTTPS origin and no trailing slash. Configure CLIP_PURGE_ZONE_ID and a zone-scoped CLIP_PURGE_TOKEN on the admin Worker. Only complete public GETs are cached. Purge requests include the three canonical asset URLs, detail, index and sitemap. D1 sitemap revision changes invalidate existing internal sitemap entries. Check that a warm GET, range, HEAD and conditional request all fail after revocation, including on alternate hosts, before enabling caching in production. Check actual Cloudflare purge behavior and playback in mobile Safari as well as desktop browsers.
+The optional 30-day Worker cache is off by default. Keep automatic CDN caching disabled on these routes. For isolated staging, configure CLIP_CACHE_ORIGIN on both Workers with the same canonical HTTPS origin and no trailing slash. Configure CLIP_PURGE_ZONE_ID and a zone-scoped CLIP_PURGE_TOKEN on the admin Worker. Only complete public GETs are cached. Purge requests include all canonical asset URLs, detail, index and sitemap. D1 sitemap revision changes invalidate existing internal sitemap entries. Check that a warm GET, range, HEAD and conditional request all fail after revocation, including on alternate hosts, before enabling caching in production. Check actual Cloudflare purge behavior and playback in mobile Safari as well as desktop browsers.
 
 Run `npm run test:clip-worker` for an isolated built Worker test with simulated Access signing keys and purge responses, actual cookie login/logout, photo smoke checks and clip lifecycle requests. Run `npm test` for byte ranges, failed copies, cleanup, lease recovery, purge retries and query costs. Local fixtures measured one D1 row read per authorized poster, preview, range or replay request, equal to the V1 image authorization query. The release checklist includes measured page queries and scripted request counts.
 

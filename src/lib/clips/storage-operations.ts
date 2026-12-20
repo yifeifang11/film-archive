@@ -24,7 +24,7 @@ function conflict(): never {
 
 function checkedKeys(id: string, keys: Keys, allowMissing = false) {
     for (const v of variants) {
-        if (allowMissing && !keys[v]) continue;
+        if ((allowMissing || v === 'first') && !keys[v]) continue;
         if (!keys[v] || assetVariant(id,keys[v]) !== v) throw new AdminError(409,'Invalid stored clip key.');
     }
     return keys;
@@ -51,6 +51,7 @@ async function reserve(env: LifecycleEnv, clip: StoredClip, target: ClipAction, 
     // Never reuse a key when moving back to a bucket. Late cleanup cannot remove a newer version.
     const nextKeys = move ? {
         full:clipAssetKey(id,lease,'full'), preview:clipAssetKey(id,lease,'preview'), poster:clipAssetKey(id,lease,'poster'),
+        first:oldKeys.first ? clipAssetKey(id,lease,'first') : null,
     } : oldKeys;
     const keys = Object.values(oldKeys).filter(Boolean);
     const purge = visibility === 'public' ? purgeUrls(env.CLIP_CACHE_ORIGIN,id,keys) : [];
@@ -59,11 +60,11 @@ async function reserve(env: LifecycleEnv, clip: StoredClip, target: ClipAction, 
             INSERT INTO clip_storage_operations (clip_id,target,prior_status,prior_visibility,lease,leased_until,
                 old_keys,new_keys,pending_cleanup,pending_purge)
             SELECT id,?,status,visibility,?,unixepoch()+900,?,?,?,? FROM clips
-            WHERE id=? AND status=? AND visibility=? AND full_key IS ? AND preview_key IS ? AND poster_key IS ?
+            WHERE id=? AND status=? AND visibility=? AND full_key IS ? AND preview_key IS ? AND poster_key IS ? AND first_key IS ?
             ON CONFLICT(clip_id) DO NOTHING
         `).bind(target,lease,JSON.stringify(oldKeys),JSON.stringify(nextKeys),
             JSON.stringify(move || target === 'delete' ? keys : []),JSON.stringify(purge),
-            id,status,visibility,clip.full_key,clip.preview_key,clip.poster_key),
+            id,status,visibility,clip.full_key,clip.preview_key,clip.poster_key,clip.first_key),
         // Revoke both visitor paths atomically with reservation, before any R2 or purge calls.
         db.prepare(`UPDATE clips SET status='archived' WHERE id=? AND EXISTS
             (SELECT 1 FROM clip_storage_operations WHERE clip_id=clips.id AND lease=?) RETURNING id`).bind(id,lease),
@@ -73,6 +74,8 @@ async function reserve(env: LifecycleEnv, clip: StoredClip, target: ClipAction, 
 
 async function copyAssets(clip: StoredClip, from: R2Bucket, to: R2Bucket, old: Keys, next: Keys, renew: () => Promise<void>) {
     for (const v of variants) {
+        if (v === 'first' && !clip.first_key && !old.first && !next.first) continue;
+        if (!old[v] || !next[v]) conflict();
         const expected = {bytes:clip[`${v}_bytes`],checksum:clip[`${v}_checksum`]};
         if (await matches(to,next[v],mime[v],expected)) continue;
         await renew();
@@ -120,10 +123,10 @@ export async function changeClip(env: LifecycleEnv, id: string, target: ClipActi
             if (op.phase === 'reserved') {
                 await copyAssets(clip,source,destination,old,next,renew);
                 const [switched] = await db.batch([
-                    db.prepare(`UPDATE clips SET visibility=?,full_key=?,preview_key=?,poster_key=?
+                    db.prepare(`UPDATE clips SET visibility=?,full_key=?,preview_key=?,poster_key=?,first_key=?
                         WHERE id=? AND status='archived' AND EXISTS
                         (SELECT 1 FROM clip_storage_operations WHERE clip_id=clips.id AND lease=?) RETURNING id`)
-                        .bind(visibility,next.full,next.preview,next.poster,id,lease),
+                        .bind(visibility,next.full,next.preview,next.poster,next.first ?? null,id,lease),
                     db.prepare(`UPDATE clip_storage_operations SET phase='switched' WHERE clip_id=? AND lease=?`).bind(id,lease),
                 ]);
                 if (switched.results.length !== 1) conflict();

@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import type { Catalog } from '../../lib/admin/types';
 import type { ClipPage } from '../../lib/clips/admin';
 import ClipEditor, { clipPath, hasPreview, lifecycle, startSeconds } from './ClipEditor';
-import { jsonRequest } from './requests';
+import CityField from './CityField';
+import { clipLocalTime, type City } from '../../lib/clips/city';
+import { jsonRequest, writeJson } from './requests';
 
 export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCatalog,dirty,setDirty}: {
     catalog: Catalog; busy: boolean; setBusy: (busy: boolean) => void; allowPrivate: boolean;
@@ -14,6 +16,7 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
     const [revision,setRevision] = useState(0);
     const [data,setData] = useState<ClipPage>();
     const [selected,setSelected] = useState('');
+    const [city,setCity] = useState<City | null>(null);
     const [checked,setChecked] = useState<string[]>([]);
     const [error,setError] = useState('');
     const [notice,setNotice] = useState('');
@@ -21,6 +24,7 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
     const clips = data?.clips ?? [];
     const current = clips.find(c => c.id === selected) ?? clips[0];
     const chosen = clips.filter(c => checked.includes(c.id));
+    const preview = city ? chosen.map(clip => clipLocalTime(clip,city.zone)) : [];
     const eligible = clips.filter(c => !c.pending && ['draft','published'].includes(c.status));
 
     useEffect(() => {
@@ -39,6 +43,7 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
     function refresh() {
         setDirty(false);
         setData(undefined);
+        setCity(null);
         setChecked([]);
         setRevision(r => r + 1);
     }
@@ -71,13 +76,24 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
         }
     }
 
-    function bulk(action: 'publish' | 'archive') {
-        if (!window.confirm(`${action === 'publish' ? 'Publish' : 'Archive'} ${chosen.length} clips with their current visibility?`)) return;
+    function bulk(action: 'publish' | 'archive' | 'city') {
+        if (action === 'city') {
+            if (!city || !window.confirm('Replace existing cities and manual times and confirm the displayed local dates for ' + chosen.length + ' clips?')) return;
+        } else if (!window.confirm(`${action === 'publish' ? 'Publish' : 'Archive'} ${chosen.length} clips with their current visibility?`)) return;
         void mutate(async () => {
             const results: string[] = [];
-            for (const clip of chosen) {
+            for (const [index,clip] of chosen.entries()) {
                 const label = clip.source_filename + ' · ' + startSeconds(clip) + ' s';
                 try {
+                    if (action === 'city') {
+                        const local = preview[index]!;
+                        await writeJson(clipPath(clip.id),'PATCH',{
+                            updated_at:clip.updated_at,city:{...city,auto:true},capture_date_confirmed:true,
+                            captured_date:local.slice(0,10),captured_time:local.slice(11,19),
+                        });
+                        results.push(label + ' — city saved');
+                        continue;
+                    }
                     const result = await lifecycle(clip.id,action) as {outcome: string};
                     results.push(label + ' — ' + result.outcome);
                 } catch (reason) {
@@ -106,7 +122,7 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
                     </select></label>
                     <div className="actions">
                         <button onClick={() => navigate(() => {})}>Refresh</button>
-                        {eligible.length > 0 && <button disabled={dirty} onClick={() => setChecked(checked.length ? [] : eligible.map(c => c.id))}>
+                        {eligible.length > 0 && <button disabled={dirty} onClick={() => { setCity(null); setChecked(checked.length ? [] : eligible.map(c => c.id)); }}>
                             {checked.length ? 'Clear selection' : 'Select page'}
                         </button>}
                     </div>
@@ -118,12 +134,16 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
                         <input type="checkbox" checked={checked.includes(clip.id)}
                             aria-label={`Select ${clip.source_filename} at ${startSeconds(clip)} seconds`}
                             disabled={busy || dirty || !eligible.includes(clip)}
-                            onChange={event => setChecked(event.target.checked ? [...checked,clip.id] : checked.filter(id => id !== clip.id))} />
+                            onChange={event => {
+                                if (checked.length === 1 && !event.target.checked) setCity(null);
+                                setChecked(event.target.checked ? [...checked,clip.id] : checked.filter(id => id !== clip.id));
+                            }} />
                         <button aria-pressed={!checked.length && current?.id === clip.id} disabled={busy}
                             onClick={() => {
                                 if (dirty && current?.id !== clip.id && !window.confirm('Discard unsaved clip metadata?')) return;
                                 if (current?.id !== clip.id) setDirty(false);
                                 setSelected(clip.id);
+                                setCity(null);
                                 setChecked([]);
                             }}>
                             {hasPreview(clip) && <img key={clip.poster_version} alt="" loading="lazy" src={clipPath(clip.id) + '/preview?variant=poster'} />}
@@ -145,6 +165,17 @@ export default function ClipsInbox({catalog,busy,setBusy,allowPrivate,refreshCat
                     {status === 'draft' && <button className="primary" disabled={busy} onClick={() => bulk('publish')}>Publish selected</button>}
                     <button disabled={busy} onClick={() => bulk('archive')}>Archive selected</button>
                 </div>
+                <fieldset disabled={busy}>
+                    <CityField city={city} onSelect={setCity} />
+                    {city && <>
+                        <ul>{chosen.map((clip,i) => <li key={clip.id}>
+                            {clip.source_filename} · {startSeconds(clip)} s → {preview[i]?.replace('T',' ') ?? 'Needs manual time'}
+                        </li>)}</ul>
+                        <button disabled={preview.some(value => !value)} onClick={() => bulk('city')}>
+                            Apply city and confirm local dates
+                        </button>
+                    </>}
+                </fieldset>
             </section> : current && <ClipEditor key={current.id} clip={current} catalog={catalog}
                 busy={busy} allowPrivate={allowPrivate} mutate={mutate} dirty={dirty} setDirty={setDirty} />}
         </div>

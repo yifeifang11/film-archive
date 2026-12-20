@@ -1,0 +1,11 @@
+---
+import ClipListing from '../../components/gallery/ClipListing.astro';
+import { isPublicWorker } from '../../lib/gallery/photos';
+
+export const prerender = false;
+const { month } = Astro.params;
+if (!isPublicWorker() || !month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    return new Response('Not found.', { status: 404 });
+}
+---
+<ClipListing selectedMonth={month} />

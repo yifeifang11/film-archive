@@ -2,6 +2,21 @@ import type { PublicPhoto } from './photos';
 
 export const archiveOrigin = 'https://7seconds.space';
 
+export const descriptions = {
+    site: 'A personal archive of film photography and seven-second camcorder clips by Yifei Fang.',
+    rolls: 'Browse Yifei Fang’s film photographs roll by roll, with camera and film stock details.',
+    gallery: 'Search Yifei Fang’s film photographs by camera, film stock, or date.',
+    clips: 'Watch seven-second camcorder clips by Yifei Fang, grouped by month.',
+};
+
+export const website = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: '7 seconds',
+    url: archiveOrigin + '/',
+    description: descriptions.site,
+};
+
 export function photoSearchMetadata(photo: Pick<PublicPhoto, 'frame_number' | 'roll_name' | 'camera' | 'film_stock'>) {
     const frame = photo.frame_number === null ? null : `Frame ${photo.frame_number}`;
     const label = [photo.roll_name, frame].filter(Boolean).join(', ') || 'Film Photograph';

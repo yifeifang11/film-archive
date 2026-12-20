@@ -2,7 +2,7 @@ import type { ClipAsset, ClipVisibility } from './types';
 
 export const validSegment = (value: string) => /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 
-const filenames = { full: 'full.mp4', preview: 'preview.mp4', poster: 'poster.webp' } as const;
+export const filenames = { full: 'full.mp4', preview: 'preview.mp4', poster: 'poster.webp', first: 'first.webp' } as const;
 
 export function clipAssetKey(id: string, version: string, asset: ClipAsset) {
     if (!validSegment(id) || !validSegment(version) || !Object.hasOwn(filenames, asset)) {

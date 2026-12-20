@@ -1,3 +1,4 @@
+import { clipLocalTime, validZone } from './city.ts';
 import { AdminError } from '../admin/error.ts';
 import { optionalDate, optionalText } from '../admin/input.ts';
 import { peopleJson } from '../admin/people.ts';
@@ -11,6 +12,9 @@ export type AdminClip = {
     visibility: ClipVisibility;
     pending: ClipAction | 'poster' | null;
     description: string | null;
+    city_label: string | null;
+    city_timezone: string | null;
+    city_auto_time: number;
     captured_date: string | null;
     captured_time: string | null;
     capture_date_confirmed: number;
@@ -69,7 +73,7 @@ export async function listAdminClips(db: D1Database, params: URLSearchParams): P
             WHERE prior_status=? AND (?='all' OR prior_visibility=?)
             ORDER BY uploaded_at DESC,id DESC LIMIT 25 OFFSET ?
         )
-        SELECT c.id, i.status, i.visibility, i.pending, description, captured_date, captured_time, capture_date_confirmed, camera_id,
+        SELECT c.id, i.status, i.visibility, i.pending, city_label, city_timezone, city_auto_time, description, captured_date, captured_time, capture_date_confirmed, camera_id,
             source_filename, source_make, source_model, source_recorded_at, source_timezone, timestamp_provenance,
             estimated_captured_at, source_duration_ms, selection_start_frame, source_width, source_height,
             source_fps_num, source_fps_den, width, height, fps_num, fps_den, has_audio,
@@ -88,17 +92,47 @@ export async function listAdminClips(db: D1Database, params: URLSearchParams): P
 
 export async function editClip(db: D1Database, id: string, body: Record<string,unknown>) {
     if (!validSegment(id)) throw new AdminError(404,'Clip not found.');
-    const fields = ['description','captured_date','captured_time','camera_id','capture_date_confirmed','people','updated_at'];
+    const fields = ['city','description','captured_date','captured_time','camera_id','capture_date_confirmed','people','updated_at'];
     if (Object.keys(body).some(key => !fields.includes(key)) || !fields.some(key => key !== 'updated_at' && key in body)) {
         throw new AdminError(400,'Choose editable clip metadata.');
     }
     const row = await db.prepare(`SELECT description,captured_date,captured_time,capture_date_confirmed,
-        camera_id,status,updated_at FROM clips WHERE id=?`).bind(id).first<AdminClip>();
+        camera_id,status,updated_at,city_label,city_timezone,city_auto_time,source_recorded_at,
+        source_timezone,selection_start_frame,source_fps_num,source_fps_den,estimated_captured_at FROM clips WHERE id=?`).bind(id).first<AdminClip>();
     if (!row) throw new AdminError(404,'Clip not found.');
     if ('updated_at' in body && body.updated_at !== row.updated_at) throw new AdminError(409,'Clip changed. Refresh and retry.');
     const description = 'description' in body ? optionalText(body.description,'Description',4000) : row.description;
-    const date = 'captured_date' in body ? optionalDate(body.captured_date,'Capture date') : row.captured_date;
-    const time = 'captured_time' in body ? optionalText(body.captured_time,'Capture time',8) : row.captured_time;
+    let date = 'captured_date' in body ? optionalDate(body.captured_date,'Capture date') : row.captured_date;
+    let time = 'captured_time' in body ? optionalText(body.captured_time,'Capture time',8) : row.captured_time;
+    let label = row.city_label, zone = row.city_timezone;
+    let auto = Boolean(row.city_auto_time);
+    if ('city' in body) {
+        if (body.city === null) {
+            label = zone = null;
+            auto = false;
+        } else {
+            const city = body.city as Record<string,unknown>;
+            label = optionalText(city.label,'City',300);
+            zone = optionalText(city.zone,'Time zone',80);
+            if (!label || !zone || !validZone(zone) || typeof city.auto !== 'boolean') {
+                throw new AdminError(400,'Choose a city and time setting.');
+            }
+            auto = city.auto;
+        }
+        const calculated = auto && zone ? clipLocalTime(row,zone)
+            : body.city === null && row.city_label && !('captured_date' in body || 'captured_time' in body)
+                ? row.estimated_captured_at : null;
+        if (auto && !calculated) throw new AdminError(400,'Check the camera clock and enter the local time manually.');
+        if (calculated) {
+            const day = calculated.slice(0,10), clock = calculated.slice(11,19);
+            if (auto && (('captured_date' in body && date !== day) ||
+                ('captured_time' in body && (time?.length === 5 ? time + ':00' : time) !== clock))) {
+                throw new AdminError(409,'Local time differs from the preview. Check the city or use manual time.');
+            }
+            date = day;
+            time = clock;
+        }
+    } else if (date !== row.captured_date || time !== row.captured_time) auto = false;
     const camera = 'camera_id' in body ? optionalText(body.camera_id,'Camera',120) : row.camera_id;
     if (time && !/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(time)) throw new AdminError(400,'Invalid capture time.');
     if (camera && !await db.prepare('SELECT id FROM cameras WHERE id=?').bind(camera).first()) {
@@ -128,9 +162,9 @@ export async function editClip(db: D1Database, id: string, body: Record<string,u
                 WHERE ${exists}`).bind(id,names,...args),
         );
     }
-    statements.push(db.prepare(`UPDATE clips SET description=?,captured_date=?,captured_time=?,
+    statements.push(db.prepare(`UPDATE clips SET city_label=?,city_timezone=?,city_auto_time=?,description=?,captured_date=?,captured_time=?,
         capture_date_confirmed=?,camera_id=?,updated_at=strftime('%Y-%m-%d %H:%M:%f','now')
-        WHERE ${guard} RETURNING id`).bind(description,date,time?.length === 5 ? time + ':00' : time,
+        WHERE ${guard} RETURNING id`).bind(label,zone,+auto,description,date,time?.length === 5 ? time + ':00' : time,
             confirmed ? 1 : 0,camera,...args));
     const results = await db.batch(statements);
     if (!results.at(-1)?.results.length) throw new AdminError(409,'Clip changed or unavailable. Refresh and retry.');

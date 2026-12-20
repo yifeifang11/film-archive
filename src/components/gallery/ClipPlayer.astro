@@ -5,6 +5,7 @@ const { src, poster, described } = Astro.props;
 <div class="clip-player">
     <video controls playsinline preload="none" {poster} {src} aria-labelledby="capture"
         aria-describedby={described ? 'clip-description' : undefined}></video>
+    <img class="opening-frame" src={poster} alt="" fetchpriority="high" />
     <div class="panel" hidden>
         <input class="seek" type="range" aria-label="Seek" min="0" max="7" step="0.01" value="0" />
         <div class="buttons">
@@ -39,6 +40,8 @@ const { src, poster, described } = Astro.props;
     .clip-player { position: relative; overflow: hidden; }
     video { display: block; cursor: pointer; width: 100%; height: auto; aspect-ratio: auto 16 / 9; }
     .clip-player:fullscreen video { height: 100%; object-fit: contain; }
+    .opening-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+    video[controls] + .opening-frame { display: none; }
     .panel { position: absolute; inset: auto 0 0; color: white; }
     .seek {
         display: block; appearance: none; margin: 0; width: 100%; height: 4px;
@@ -66,6 +69,9 @@ const { src, poster, described } = Astro.props;
     .mute[aria-label="Mute"] .silent, .mute[aria-label="Unmute"] .audible,
     .clip-player:fullscreen .expand, .clip-player:not(:fullscreen) .shrink,
     .fullscreen[hidden] { display: none; }
+    @media (hover: none), (pointer: coarse) {
+        .panel.idle { opacity: 0; pointer-events: none; }
+    }
     @media (hover: hover) and (pointer: fine) {
         .clip-player:not(:hover, :has(:focus-visible), .blocked) .buttons { height: 0; overflow: hidden; }
     }
@@ -107,7 +113,43 @@ const { src, poster, described } = Astro.props;
         else video.pause();
     }
     play.onclick = togglePlayback;
-    video.onclick = togglePlayback;
+    const panel = player.querySelector<HTMLElement>('.panel')!;
+    const touch = matchMedia('(hover: none), (pointer: coarse)');
+    let hideTimer = 0;
+    function canHideControls() {
+        return touch.matches && !video.paused && !video.ended && video.readyState >= video.HAVE_FUTURE_DATA;
+    }
+    function hideControls() {
+        clearTimeout(hideTimer);
+        panel.classList.toggle('idle', canHideControls());
+    }
+    function showControls() {
+        clearTimeout(hideTimer);
+        panel.classList.remove('idle');
+        if (canHideControls()) hideTimer = window.setTimeout(hideControls, 2000);
+    }
+    video.onclick = () => {
+        const revealOnly = touch.matches && panel.classList.contains('idle') && !video.paused;
+        showControls();
+        if (!revealOnly) togglePlayback();
+    };
+    // Keep controls available throughout a drag, including a long press on the seek bar.
+    document.addEventListener('pointerdown', event => {
+        if (!touch.matches) return;
+        if (!player.contains(event.target as Node)) return hideControls();
+        if (panel.contains(event.target as Node)) clearTimeout(hideTimer);
+    }, true);
+    for (const event of ['pointerup', 'pointercancel']) panel.addEventListener(event, showControls);
+    panel.addEventListener('focusin', () => {
+        if (panel.querySelector(':focus-visible')) {
+            clearTimeout(hideTimer);
+            panel.classList.remove('idle');
+        }
+    });
+    touch.addEventListener('change', showControls);
+    for (const event of ['playing', 'waiting', 'pause', 'ended']) {
+        video.addEventListener(event, showControls);
+    }
     seek.oninput = () => { video.currentTime = seek.valueAsNumber; progress(); };
 
     function syncAudio() {
@@ -138,8 +180,23 @@ const { src, poster, described } = Astro.props;
         fullscreen.setAttribute('aria-label', document.fullscreenElement === player ? 'Exit fullscreen' : 'Enter fullscreen');
     });
 
+    // Keep the still above the video, below the controls, through the first paint.
+    const opening = player.querySelector<HTMLImageElement>('.opening-frame')!;
+    function revealFrame() {
+        requestAnimationFrame(() => opening.remove());
+    }
+    if (typeof video.requestVideoFrameCallback === 'function') {
+        video.requestVideoFrameCallback(revealFrame);
+    } else {
+        // Older browsers can also show a frame after a seek while paused.
+        const afterPaint = () => requestAnimationFrame(revealFrame);
+        video.addEventListener('playing', afterPaint, { once: true });
+        video.addEventListener('seeked', afterPaint, { once: true });
+    }
+
     video.controls = false;
-    player.querySelector<HTMLElement>('.panel')!.hidden = false;
+    panel.hidden = false;
+    showControls();
     syncAudio();
     syncPlayback();
     // One audible attempt. A rejected play() leaves the poster and manual controls visible.

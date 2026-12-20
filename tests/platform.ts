@@ -10,7 +10,7 @@ export async function apply(db: D1Database, path: string) {
     await db.batch(statements.map(sql => db.prepare(sql)));
 }
 
-export async function migrate(db: D1Database, from = 1, to = 13) {
+export async function migrate(db: D1Database, from = 1, to = 17) {
     for (const file of readdirSync('migrations').sort()) {
         const version = Number(file.slice(0, 4));
         if (version >= from && version <= to) await apply(db, 'migrations/' + file);

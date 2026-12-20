@@ -28,4 +28,9 @@ const message = error === 'password' ? 'That password didn’t match.'
         </div>
         <button class="friend-button" type="submit">Unlock photos</button>
     </form>}
+    {!Astro.locals.friend && <p class="password-note">Ask Yifei for the password :)</p>}
 </ArchiveLayout>
+
+<style>
+    .password-note { margin: 1.5rem 0 0; }
+</style>

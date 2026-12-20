@@ -64,11 +64,11 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     await db.prepare(`INSERT INTO clips (id,status,visibility,source_checksum,source_filename,source_duration_ms,
         selection_start_frame,timestamp_provenance,source_width,source_height,source_fps_num,source_fps_den,
         width,height,fps_num,fps_den,has_audio,encoding_version,verified_at,poster_timestamp_ms,
-        full_key,preview_key,poster_key,full_bytes,preview_bytes,poster_bytes,
-        full_checksum,preview_checksum,poster_checksum,captured_date,capture_date_confirmed)
+        full_key,preview_key,poster_key,first_key,full_bytes,preview_bytes,poster_bytes,first_bytes,
+        full_checksum,preview_checksum,poster_checksum,first_checksum,captured_date,capture_date_confirmed)
         VALUES (?, 'draft','public',?,'source.mp4',8000,0,'test',1920,1080,50,1,
-            1920,1080,50,1,1,'v1',CURRENT_TIMESTAMP,3500,?,?,?,10,10,10,?,?,?,'2026-01-01',1)`)
-        .bind(id,checksum,...keys,checksum,checksum,checksum).run();
+            1920,1080,50,1,1,'v1',CURRENT_TIMESTAMP,3500,?,?,?,?,10,10,10,10,?,?,?,?,'2026-01-01',1)`)
+        .bind(id,checksum,...keys,checksum,checksum,checksum,checksum).run();
     const dispatch = mf.dispatchFetch;
     const path = '/api/admin/clips/' + id;
     const adminUrl = 'https://' + host + path;
@@ -152,6 +152,7 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     await probe('photo','/photos/p');
     await probe('grid','/clips');
     await probe('poster',poster);
+    await probe('first',mediaPath(id,keys[3],'public'));
     await probe('hover',previewPath);
     await probe('detail','/clips/sample');
     for (const label of ['range','replay']) {
@@ -174,6 +175,13 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     assert.ok(page.includes('og:image') && /<video[^>]*preload="none"/.test(page) && page.includes('playsinline'));
     assert.ok(!/test person|source.mp4|<video[^>]*(autoplay|muted|loop)/i.test(page));
     assert.equal((await dispatch(detail.replace(domain,'https://' + host),{headers:auth})).status,404);
+    assert.ok(page.includes('poster="' + mediaPath(id,keys[3],'public') + '"'));
+    assert.ok(grid.includes(poster) && !grid.includes('first.webp'));
+    await db.prepare('UPDATE clips SET first_key=NULL,first_checksum=NULL,first_bytes=NULL WHERE id=?').bind(id).run();
+    const legacyPage = await (await dispatch(detail)).text();
+    assert.ok(legacyPage.includes('poster="' + poster + '"'));
+    assert.equal((await dispatch(domain + mediaPath(id,keys[3],'public'))).status,404);
+    await db.prepare('UPDATE clips SET first_key=?,first_checksum=?,first_bytes=10 WHERE id=?').bind(keys[3],checksum,id).run();
     assert.ok(page.includes('content="https://7seconds.space' + poster + '"'));
     assert.ok(page.includes('rel="canonical" href="https://7seconds.space/clips/sample"'));
     assert.ok(page.includes('aria-describedby="clip-description"'));
@@ -188,7 +196,7 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     assert.equal(moved.status,200,await moved.text());
     assert.ok(purged.includes(asset));
     await sitemap(false);
-    for (const path of [poster,previewPath]) {
+    for (const path of [poster,previewPath,mediaPath(id,keys[3],'public')]) {
         assert.equal((await dispatch(domain + path)).status,404);
     }
     assert.equal((await dispatch(asset,{headers:{'If-None-Match':'*'}})).status,404);
@@ -215,9 +223,10 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         assert.equal(response.headers.get('X-Robots-Tag'),'noindex');
         const html = await response.text();
         assert.ok(html.includes('/private-clip-media/sample/') && !html.includes('og:image'));
-        assert.equal(/test person/i.test(html),url === detail);
+        assert.equal(/People:<\/dt>\s*<dd[^>]*>Test<\/dd>/i.test(html),url === detail);
+        assert.ok(!/test person/i.test(html));
     }
-    const privateKeys = await db.prepare('SELECT poster_key,preview_key,full_key FROM clips WHERE id=?')
+    const privateKeys = await db.prepare('SELECT poster_key,preview_key,full_key,first_key FROM clips WHERE id=?')
         .bind(id).first<Record<string,string>>();
     const privateAssets = Object.values(privateKeys!).map(key => domain + mediaPath(id,key,'private'));
     for (const url of privateAssets) {

@@ -1,0 +1,125 @@
+---
+import { descriptions } from '../../lib/gallery/seo';
+import { env } from 'cloudflare:workers';
+import { createClipLayout } from './clipLayout';
+import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
+import { mediaPath, validSegment } from '../../lib/clips/assets';
+import { clipNeighbor, findClip, listClips, pageSize } from '../../lib/clips/queries';
+
+interface Props { selectedMonth?: string }
+const { selectedMonth } = Astro.props;
+const base = selectedMonth ? '/clip-months/' + selectedMonth : '/clips';
+const { friend } = Astro.locals;
+const cursor = Astro.url.searchParams.get('after');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const candidate = cursor && validSegment(cursor) ? await findClip(env.DB, cursor, friend) : null;
+const after = selectedMonth && candidate?.captured_date.slice(0,7) !== selectedMonth ? null : candidate;
+const [{ clips, hasNext }, previous] = await Promise.all([
+    listClips(env.DB, friend, after ?? undefined, selectedMonth),
+    after ? clipNeighbor(env.DB, friend, after, selectedMonth ? 'older' : 'newer', pageSize - 1, selectedMonth) : null,
+]);
+const groups = Map.groupBy(clips, clip => clip.captured_date.slice(0, 7));
+const month = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const layout = createClipLayout();
+const state = after ? '?after=' + after.id : '';
+const detailState = selectedMonth ? '?month=' + selectedMonth + (after ? '&after=' + after.id : '') : state;
+---
+<ArchiveLayout title={selectedMonth ? `Clips · ${selectedMonth} · 7 seconds` : 'Clips · 7 seconds'}
+    description={descriptions.clips} canonicalPath={selectedMonth ? undefined : base + state} noindex={!!selectedMonth}>
+    <h1>Clips</h1>
+    {!clips.length && <p>No clips to show.</p>}
+    {Array.from(groups, ([key, cards]) => {
+        const label = month.format(new Date(key + '-01T00:00:00Z'));
+        return <section>
+            <h2>{label}</h2>
+            <div class="cards" data-month={selectedMonth}>
+                {layout(key, cards.length).map(row => (
+                    <div class:list={['row', row.name, row.side]}>
+                        {cards.slice(row.start, row.end).map((clip, i) => (
+                            <a href={'/clips/' + clip.id + detailState} aria-label={`Open clip ${row.start + i + 1} from ${label}`}
+                                data-preview-start={clip.poster_timestamp_ms / 1000}
+                                data-preview={mediaPath(clip.id, clip.preview_key, clip.visibility)}>
+                                <img src={mediaPath(clip.id, clip.poster_key, clip.visibility)} alt=""
+                                    width={clip.width} height={clip.height} loading="lazy" />
+                            </a>
+                        ))}
+                    </div>
+                ))}
+            </div>
+        </section>;
+    })}
+    <nav aria-label="Clip pages" data-month-pages={selectedMonth}>
+        {after && <a href={previous ? base + '?after=' + previous : base}>{selectedMonth ? 'Older clips' : 'Newer clips'}</a>}
+        {hasNext && <a data-more href={base + '?after=' + clips.at(-1)!.id}>
+            {selectedMonth ? 'load more' : 'Older clips'}
+        </a>}
+    </nav>
+</ArchiveLayout>
+<style>
+    h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    h2 { font: 400 2.5rem/1.1 var(--font-display); text-align: right; margin: 1.5rem 0 0.5rem; }
+    .cards {
+        --gutter: clamp(12px, 1.2vw, 16px);
+        display: grid;
+        gap: var(--gutter);
+    }
+    .row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gutter); align-items: start; }
+    .row a { position: relative; }
+    @media (width >= 48rem) {
+        .row a { grid-column: span 3; }
+        .A a { grid-column: span 6; }
+        .A.right a { grid-column: 7 / span 6; }
+        .B a, .D a { grid-column: span 4; }
+        .D.right a:first-child { grid-column: 5 / span 4; }
+        .E.right a:first-child { grid-column: 4 / span 3; }
+
+        /* At 16:9 the large width must equal two small widths plus 16/9 of the vertical gap. */
+        .F { --small: calc(25% - var(--gutter) * 17 / 18); }
+        .F a { grid-column: auto; }
+        .F.left { grid-template-columns: 1fr var(--small) var(--small); }
+        .F.right { grid-template-columns: var(--small) var(--small) 1fr; }
+        .F.left a:first-child { grid-area: 1 / 1 / span 2; }
+        .F.right a:nth-child(3) { grid-area: 1 / 3 / span 2; }
+        .F.right a:last-child { grid-area: 2 / 2; }
+        .G a { grid-column: span 4; }
+        .G.left a:first-child, .G.right a:last-child { grid-column: span 6; }
+        .G.right a:first-child { grid-column: 3 / span 4; }
+    }
+    @media (48rem <= width < 64rem) {
+        .C a { grid-column: span 6; }
+        .E.right a:first-child, .E a { grid-column: span 4; }
+    }
+    @media (width < 48rem) {
+        .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .cards[data-month] .row { grid-template-columns: minmax(0, 1fr); }
+        .A a, .G a, .B a:first-child, .E a:last-child,
+        .F.left a:first-child, .F.left a:last-child,
+        .F.right a:nth-child(n+3) { grid-column: 1 / -1; }
+    }
+    img { width: 100%; height: auto; }
+    .cards :global(video), .cards :global(canvas) { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    /* Keep the real thumbnail in front of any native play prompt until playback starts. */
+    .cards :global(video:not([data-playing]) ~ img) { position: relative; }
+    .cards :global(video[data-blocked]) { opacity: 0; }
+    nav { display: flex; gap: 2rem; margin-block: 2rem; }
+    nav[data-month-pages] { justify-content: center; align-items: center; overflow-anchor: none; }
+    [data-month-pages] [data-more] {
+        padding: 0.75rem 1rem;
+        font: 1.125rem/1.4 var(--font-body);
+        text-decoration: none;
+    }
+    [data-month-pages] [data-more]:is(:hover, :focus-visible) {
+        text-decoration: underline 0.12em var(--accent);
+    }
+    [data-more][aria-disabled] { cursor: wait; }
+</style>
+<script>
+    import { setupMonthPages } from './monthPages';
+    import { clipPreviews } from './clipPreviews';
+
+    const pages = document.querySelector<HTMLElement>('[data-month-pages]');
+    const cards = document.querySelector<HTMLElement>('.cards');
+    const enablePreview = clipPreviews(Boolean(pages));
+    document.querySelectorAll<HTMLAnchorElement>('a[data-preview]').forEach(enablePreview);
+    if (pages && cards) setupMonthPages(pages, cards, enablePreview);
+</script>

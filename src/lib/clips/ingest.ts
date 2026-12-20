@@ -48,13 +48,13 @@ async function reserve(db: D1Database, s: Selection) {
     const id = crypto.randomUUID();
     const estimated = captureTime(s);
     const camera = await matchCamera(db,s);
-    // Allocate every object key before any upload. A retry owns the same three keys.
+    // Allocate every object key before any upload. A retry owns the same four keys.
     await db.prepare(`
         INSERT INTO clips (id, source_checksum, source_filename, source_duration_ms, selection_start_frame,
             visibility, source_width, source_height, source_fps_num, source_fps_den, source_has_audio,
             source_make, source_model, camera_id, source_recorded_at, source_timezone, timestamp_provenance,
-            estimated_captured_at, captured_date, captured_time, encoding_version, full_key, preview_key, poster_key)
-        VALUES (?, ?, ?, ?, ?, ?, 1920, 1080, 50, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            estimated_captured_at, captured_date, captured_time, encoding_version, full_key, preview_key, poster_key, first_key)
+        VALUES (?, ?, ?, ?, ?, ?, 1920, 1080, 50, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source_checksum, selection_start_frame, duration_ms) DO NOTHING
     `).bind(id,s.checksum,s.filename,s.durationMs,s.startFrame,s.visibility,+s.hasAudio,s.make,s.model,camera,
         s.recordedAt,s.timezone,estimated ? 'ExifTool:DateTimeOriginal' : s.recordedAt ? 'ambiguous' : 'missing',
@@ -66,11 +66,11 @@ async function ingest(env: Bindings, body: Record<string,unknown>, s: Selection)
     const db = env.DB;
     if (body.action === 'reserve') await reserve(db,s);
     const row = await db.prepare(`
-        SELECT id, status, visibility, source_has_audio, encoding_version, full_key, preview_key, poster_key
+        SELECT id, status, visibility, source_has_audio, encoding_version, full_key, preview_key, poster_key, first_key
         FROM clips WHERE source_checksum=? AND selection_start_frame=? AND duration_ms=7000
     `).bind(s.checksum,s.startFrame).first<{
         id: string; status: ClipStatus; visibility: ClipVisibility; source_has_audio: number;
-        encoding_version: string; full_key: string; preview_key: string; poster_key: string;
+        encoding_version: string; full_key: string; preview_key: string; poster_key: string; first_key: string | null;
     }>();
     if (!row || (body.action === 'finalize' && body.id !== row.id)) return fail('Reservation mismatch.',409);
     const { id, visibility } = row;
@@ -78,7 +78,7 @@ async function ingest(env: Bindings, body: Record<string,unknown>, s: Selection)
     if (row.encoding_version !== encoding || row.source_has_audio !== +s.hasAudio || s.visibility !== visibility) {
         return fail('Resume with the original visibility, source and encoding profile.',409);
     }
-    if (body.action === 'reserve') return json({ id, visibility, status: 'processing' });
+    if (body.action === 'reserve') return json({ id, visibility, status: 'processing', firstFrame: true });
     const assets = body.assets;
     if (!validManifest(assets)) return fail('Invalid asset manifest.',400);
     const bucket = visibility === 'public' ? env.PUBLIC_CLIPS : env.PRIVATE_CLIPS;
@@ -92,11 +92,11 @@ async function ingest(env: Bindings, body: Record<string,unknown>, s: Selection)
         UPDATE clips SET status='draft', width=1920, height=1080, fps_num=50, fps_den=1,
             has_audio=source_has_audio, poster_timestamp_ms=3500, verified_at=CURRENT_TIMESTAMP,
             updated_at=CURRENT_TIMESTAMP, full_bytes=?, full_checksum=?, preview_bytes=?, preview_checksum=?,
-            poster_bytes=?, poster_checksum=?
+            poster_bytes=?, poster_checksum=?, first_bytes=?, first_checksum=?
         WHERE id=? AND status='processing' AND visibility=? AND encoding_version=?
-            AND full_key=? AND preview_key=? AND poster_key=?
+            AND full_key=? AND preview_key=? AND poster_key=? AND first_key=?
     `).bind(...variants.flatMap(v => [assets[v].bytes,assets[v].checksum]),id,visibility,encoding,
-        row.full_key,row.preview_key,row.poster_key).run();
+        row.full_key,row.preview_key,row.poster_key,row.first_key).run();
     return result.meta.changes === 1 ? json({ id, visibility, status:'draft' },201)
         : json({ id, visibility, status:'existing' });
 }

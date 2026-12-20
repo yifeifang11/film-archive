@@ -1,4 +1,5 @@
 ---
+import { descriptions } from '../../lib/gallery/seo';
 import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
 import CanisterArchive from '../../components/rolls/CanisterArchive.astro';
 import '../../styles/canisters.css';
@@ -28,7 +29,7 @@ function captureRange(first: string | null, last: string | null) {
 ---
 
 <ArchiveLayout title="7 seconds — Film Photography Archive"
-    description="7 seconds is a personal film photography archive. Browse photographs organized by roll."
+    description={descriptions.rolls}
     canonicalPath="/rolls" shareImage={cover ? responsivePhoto(cover, true).src : undefined}>
     <nav class="roll-views" aria-label="Roll views">
         <a href="/rolls" aria-current={!canisters ? 'page' : undefined}>
@@ -42,7 +43,7 @@ function captureRange(first: string | null, last: string | null) {
     </nav>
     {rolls.length ? canisters ? <CanisterArchive {rolls} /> : (
         <ul class="roll-index">
-            {rolls.map((roll) => (
+            {rolls.toReversed().map((roll) => (
                 <li>
                     <a class="roll-card" href={`/rolls/${encodeURIComponent(roll.id)}`}>
                         <div class="roll-stack" data-roll-stack>

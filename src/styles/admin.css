@@ -124,3 +124,10 @@ button, input, textarea, select { font: inherit; }
 .clip-specs { margin-bottom: 1rem; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 .clip-specs summary { cursor: pointer; font-weight: 650; }
 .clip-specs p { margin: .4rem 0; }
+
+.city-field { display: grid; gap: 0.35rem; min-width: 0; }
+.city-field .actions { align-items: center; justify-content: space-between; }
+.city-field [role="listbox"] { border: 1px solid var(--line); border-radius: 0.35rem; }
+.city-field [role="option"] { cursor: pointer; padding: 0.55rem; font-size: 0.9rem; }
+.city-field [role="option"]:hover, .city-field [aria-selected="true"] { background: #e5eee5; }
+.city-field small { color: var(--muted); }

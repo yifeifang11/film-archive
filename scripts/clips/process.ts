@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rename, stat, writeFile } from 'node:fs/promi
 import { basename, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { firstFrame } from './first-frame.ts';
 import { sha256 } from './probe.ts';
 import { encode, files, verify } from './encode.ts';
 import { encoding, validStart, variants, type Manifest, type Selection } from '../../src/lib/clips/selection.ts';
@@ -35,8 +36,21 @@ export async function processSelection(source: string, selection: Selection, wor
         const previous = JSON.parse(await readFile(saved,'utf8'));
         if (/^encode-[a-zA-Z0-9]+$/.test(previous.folder)) {
             const candidate = join(root,previous.folder);
+            // Upgrade cached three-file encodes without regenerating reserved MP4 bytes.
+            const upgrade = !previous.assets.first;
+            if (upgrade && await sha256(join(candidate,files.full)) === previous.assets.full.checksum) {
+                const temp = join(root,randomUUID() + '.tmp');
+                await writeFile(temp,await firstFrame(join(candidate,files.full)));
+                await rename(temp,join(candidate,files.first));
+            }
             const checked = await verify(candidate,selection);
+            if (upgrade) previous.assets.first = checked.first;
             if (isDeepStrictEqual(previous.assets,checked)) {
+                if (upgrade) {
+                    const temp = join(root,randomUUID() + '.tmp');
+                    await writeFile(temp,JSON.stringify(previous,null,2));
+                    await rename(temp,saved);
+                }
                 dir = candidate;
                 assets = checked;
             }
@@ -64,6 +78,7 @@ export async function processSelection(source: string, selection: Selection, wor
     if (!client || !reservation) return { status:'verified',dir,assets };
     const uploaded: string[] = [];
     for (const variant of variants) {
+        if (variant === 'first' && reservation.firstFrame === false) continue;
         await client.put(reservation,variant,join(dir,files[variant]),assets[variant]);
         uploaded.push(variant);
         await checkpoint('uploading',{ id,assets,uploaded });

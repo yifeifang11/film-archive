@@ -12,7 +12,6 @@ export function createClipLayout() {
     let previous = '';
     let side = '';
     let streak = 0;
-    let alignment = '';
 
     return function rows(month: string, count: number) {
         // Seed each month independently of clip metadata and browser size.
@@ -37,11 +36,9 @@ export function createClipLayout() {
                 streak = side === next ? streak + 1 : 1;
                 side = next;
             }
-            if (previous === 'G') {
-                const positions = ['start', 'center', 'end'].filter(p => p !== alignment);
-                alignment = positions[Math.floor(draw() * positions.length)];
-            }
-            result.push({ start, end: start + template.count, name: previous, side, alignment });
+            // Preserve the seeded sequence after removing randomized vertical alignment.
+            if (previous === 'G') draw();
+            result.push({ start, end: start + template.count, name: previous, side });
             start += template.count;
         }
         return result;

@@ -72,7 +72,8 @@ export function createClipClient(staging = false): ClipClient {
                 || (body.status !== 'existing' && body.visibility !== selection.visibility)) {
                 throw new Error('Unexpected clip API response.');
             }
-            return body;
+            // Older Workers only reserve three keys. Never upload an untracked fourth object.
+            return { ...body, firstFrame: body.firstFrame === true };
         },
         async put(reservation,variant,path,expected) {
             const data = await readFile(path);

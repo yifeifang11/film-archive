@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import type { Catalog } from '../../lib/admin/types';
 import type { AdminClip } from '../../lib/clips/admin';
 import type { ClipAction } from '../../lib/clips/storage-operations';
+import CityField from './CityField';
+import { clipLocalTime, type City } from '../../lib/clips/city';
 import PeopleField from './PeopleField';
 import PosterEditor from './PosterEditor';
 import { jsonRequest, writeJson } from './requests';
@@ -32,6 +34,21 @@ export default function ClipEditor({ clip, catalog, busy, allowPrivate, mutate, 
 }) {
     const path = clipPath(clip.id);
     const [date, setDate] = useState(clip.captured_date ?? '');
+    const [time,setTime] = useState(clip.captured_time ?? '');
+    const [city,setCity] = useState<City | null>(clip.city_label && clip.city_timezone
+        ? {label:clip.city_label,zone:clip.city_timezone} : null);
+    const [auto,setAuto] = useState(Boolean(clip.city_auto_time));
+    function selectCity(value: City | null) {
+        const local = value ? clipLocalTime(clip,value.zone) : clip.estimated_captured_at;
+        setCity(value);
+        setAuto(Boolean(value && local));
+        if (local) {
+            setDate(local.slice(0,10));
+            setTime(local.slice(11,19));
+        }
+        setConfirmed(false);
+        setDirty(true);
+    }
     const [confirmed, setConfirmed] = useState(Boolean(clip.capture_date_confirmed));
     const published = clip.status === 'published';
     const canPublish = clip.visibility === 'public' || allowPrivate;
@@ -46,7 +63,8 @@ export default function ClipEditor({ clip, catalog, busy, allowPrivate, mutate, 
         if (pending) people.push(pending);
         const changes = {
             updated_at:clip.updated_at, description:form.get('description'), camera_id:form.get('camera_id'),
-            captured_date:date, captured_time:form.get('captured_time'), capture_date_confirmed:confirmed, people,
+            city:city ? {...city,auto} : null,
+            captured_date:date, captured_time:time, capture_date_confirmed:confirmed, people,
         };
         mutate(async () => {
             await writeJson(path,'PATCH',changes);
@@ -55,7 +73,7 @@ export default function ClipEditor({ clip, catalog, busy, allowPrivate, mutate, 
     }
 
     function act(action: ClipAction | 'poster') {
-        if (action === 'delete' && !window.confirm('Permanently delete this clip and its three stored assets?')) return;
+        if (action === 'delete' && !window.confirm('Permanently delete this clip and all its stored assets?')) return;
         if (action === 'public' && published && !window.confirm('Make this published clip accessible to everyone?')) return;
         mutate(() => lifecycle(clip.id,action), action === 'delete' ? 'Clip deleted.' : 'Clip updated.',true);
     }
@@ -89,16 +107,23 @@ export default function ClipEditor({ clip, catalog, busy, allowPrivate, mutate, 
                     <fieldset disabled={busy}>
                         <label>Description<textarea name="description" aria-describedby="clip-audio-note" rows={3} maxLength={4000} defaultValue={clip.description ?? ''} /></label>
                         <small id="clip-audio-note">Before publishing, check the audio. Include meaningful speech and sounds in the description. Public descriptions also appear in link previews.</small>
+                        <CityField city={city} onSelect={selectCity} />
+                        {city && <p className="hint" aria-live="polite">
+                            {auto ? 'Converted from Paris time. Edit either field to override.' :
+                                clipLocalTime(clip,city.zone) ? <button type="button" onClick={() => selectCity(city)}>Recalculate from Paris time</button>
+                                : 'Camera time missing or ambiguous. Enter the local date and time manually.'}
+                        </p>}
                         <div className="form-row">
                             <label>Capture date<input type="date" name="captured_date" value={date}
-                                onChange={event => { setDate(event.target.value); setConfirmed(false); }} /></label>
-                            <label>Local time (optional)<input name="captured_time" type="time" step="1" defaultValue={clip.captured_time ?? ''} /></label>
+                                onChange={event => { setAuto(false); setDate(event.target.value); setConfirmed(false); }} /></label>
+                            <label>Local time (optional)<input name="captured_time" type="time" step="1" value={time}
+                                onChange={event => { setAuto(false); setTime(event.target.value); }} /></label>
                         </div>
                         <label className="checkbox-row">
                             <input type="checkbox" checked={confirmed} disabled={!date} onChange={event => setConfirmed(event.target.checked)} />
                             I confirm this capture date
                         </label>
-                        {!confirmed && <p className="hint">Check the camera’s local date before publishing.</p>}
+                        {!confirmed && <p className="hint">Check the local capture date before publishing.</p>}
                         <label>Camera<select name="camera_id" defaultValue={clip.camera_id ?? ''}>
                             <option value="">Unassigned</option>
                             {catalog.cameras.map(c => <option key={c.id} value={c.id}>{c.manufacturer} {c.model}</option>)}

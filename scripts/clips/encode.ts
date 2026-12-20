@@ -1,9 +1,10 @@
-import { open, stat, unlink } from 'node:fs/promises';
+import { open, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inspect, run, sha256 } from './probe.ts';
 import { validStart, variants, type Manifest, type Selection } from '../../src/lib/clips/selection.ts';
-
-export const files = { full: 'full.mp4', preview: 'preview.mp4', poster: 'poster.webp' };
+import { filenames as files } from '../../src/lib/clips/assets.ts';
+import { firstFrame } from './first-frame.ts';
+export { files };
 
 export async function encode(path: string, dir: string, selection: Selection) {
     if (!validStart(selection.startFrame, selection.durationMs)) throw new Error('Invalid seven-second interval.');
@@ -20,6 +21,7 @@ export async function encode(path: string, dir: string, selection: Selection) {
             '-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
             '-color_range','tv','-movflags','+faststart',join(dir,files[variant])]);
     }
+    await writeFile(join(dir,files.first),await firstFrame(join(dir,files.full)));
     const still = join(dir,'frame.png');
     await run('ffmpeg', [...input(start + 3.5),'-map','0:v:0',...strip,'-frames:v','1','-update','1',
         '-vf','scale=640:360',still]);
@@ -40,11 +42,12 @@ export async function verify(dir: string, selection: Selection): Promise<Manifes
         const path = join(dir,files[variant]);
         const bytes = (await stat(path)).size;
         if (!bytes || bytes > limit) throw new Error(`Review ${variant} size (${bytes} bytes) and CLIP_MAX_ASSET_BYTES.`);
-        if (variant === 'poster') {
+        if (variant === 'poster' || variant === 'first') {
+            const width = variant === 'first' ? 1920 : 640;
             const image = sharp(path);
             const meta = await image.metadata();
-            if (meta.format !== 'webp' || meta.width !== 640 || meta.height !== 360 || meta.exif || meta.xmp || meta.pages) {
-                throw new Error('Expected a single 640×360 WebP without embedded metadata.');
+            if (meta.format !== 'webp' || meta.width !== width || meta.height !== width * 9 / 16 || meta.exif || meta.xmp || meta.pages) {
+                throw new Error('Invalid WebP size or embedded metadata.');
             }
             await image.stats();
         } else {

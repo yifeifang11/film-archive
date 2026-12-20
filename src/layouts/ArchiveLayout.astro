@@ -1,6 +1,6 @@
 ---
 import '../styles/archive.css';
-import { archiveOrigin } from '../lib/gallery/seo';
+import { archiveOrigin, descriptions, website } from '../lib/gallery/seo';
 
 interface Props {
     title: string;
@@ -12,6 +12,7 @@ interface Props {
 
 const { title, description, canonicalPath, shareImage, noindex = false } = Astro.props;
 const canonical = !Astro.locals.friend && canonicalPath ? new URL(canonicalPath, archiveOrigin).href : undefined;
+const metaDescription = description ?? (canonical && !noindex ? descriptions.site : undefined);
 const image = canonical && shareImage ? new URL(shareImage, archiveOrigin).href : undefined;
 const path = Astro.url.pathname.replace(/\/$/, '');
 if (Astro.locals.friend) {
@@ -26,13 +27,15 @@ if (Astro.locals.friend) {
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link rel="icon" type="image/png" href="/favicon.png" />
+        <link rel="icon" type="image/png" sizes="75x75" href="/favicon.png" />
         <title>{title}</title>
         <meta name="robots" content={noindex || Astro.locals.friend
             ? 'noindex, noimageindex, max-image-preview:none'
             : 'noimageindex, max-image-preview:none'} />
         {canonical && <link rel="canonical" href={canonical} />}
-        {!Astro.locals.friend && description && <meta name="description" content={description} />}
+        {canonical && canonicalPath === '/rolls' && <script type="application/ld+json" is:inline
+            set:html={JSON.stringify(website).replace(/</g, '\\u003c')} />}
+        {!Astro.locals.friend && metaDescription && <meta name="description" content={metaDescription} />}
         {canonical && <>
             <meta property="og:type" content="website" />
             <meta property="og:site_name" content="7 seconds" />
@@ -46,13 +49,32 @@ if (Astro.locals.friend) {
         <a class="skip-link" href="#content">Skip to content</a>
         <header class="archive-header archive-width">
             <a class="wordmark" href="/">7 seconds</a>
-            <nav aria-label="Main navigation">
+            <button class="menu-toggle" type="button" popovertarget="main-nav" aria-label="Open menu">
+                <span aria-hidden="true">—</span><span aria-hidden="true">—</span><span aria-hidden="true">—</span>
+            </button>
+            <nav id="main-nav" aria-label="Main navigation">
+                <button class="menu-close" type="button" popovertarget="main-nav" popovertargetaction="hide" aria-label="Close menu">×</button>
                 <a href="/rolls" aria-current={path === '/rolls' ? 'page' : undefined}>rolls</a>
                 <a href="/clips" aria-current={path === '/clips' || path.startsWith('/clips/') ? 'page' : undefined}>clips</a>
                 <a href="/gallery" aria-current={path === '/gallery' ? 'page' : undefined}>search</a>
                 <a href="/friends" aria-current={path === '/friends' ? 'page' : undefined}>private</a>
             </nav>
         </header>
+        <script>
+            const nav = document.querySelector<HTMLElement>('#main-nav')!;
+            const mobile = matchMedia('(width < 48rem)');
+            function syncNavigation() {
+                if (mobile.matches) nav.popover = 'auto';
+                else nav.removeAttribute('popover');
+            }
+            if ('popover' in nav) {
+                syncNavigation();
+                mobile.addEventListener('change', syncNavigation);
+                window.addEventListener('pagehide', () => {
+                    if (nav.matches(':popover-open')) nav.hidePopover();
+                });
+            }
+        </script>
         <main class="archive-width archive-main" id="content"><slot /></main>
         <footer class="archive-width archive-footer">
             <span class="footer-signature">yifei's film archive &lt;3</span>

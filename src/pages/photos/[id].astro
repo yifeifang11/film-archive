@@ -24,8 +24,10 @@ const [{ results: palette }, [previous, next]] = await Promise.all([
 const title = photoLabel(photo);
 const image = responsivePhoto(photo, true);
 const metadata = photoSearchMetadata(photo);
-const captureDate = photo.date_taken ? new Date(`${photo.date_taken.slice(0, 10)}T00:00:00Z`) : null;
-const formattedDate = captureDate && Number.isFinite(captureDate.getTime())
+const day = photo.date_taken?.slice(0, 10);
+const captureDate = day ? new Date(`${day}T00:00:00Z`) : null;
+const validDay = captureDate && Number.isFinite(captureDate.getTime()) && captureDate.toISOString().slice(0, 10) === day;
+const formattedDate = validDay
     ? new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' }).format(captureDate)
     : photo.date_taken;
 const backPath = fromRoll && rollPath ? rollPath : '/gallery';
@@ -52,12 +54,36 @@ function formatCoverage(proportion: number) {
         </div>
         {photo.description && <p class="photo-description">{photo.description}</p>}
         <dl class="photo-metadata">
-            <div><dt>Film stock:</dt><dd>{photo.film_stock ?? '—'}</dd></div>
+            <div><dt>Film stock:</dt><dd>{photo.film_stock_id && photo.film_stock ? (
+                <form action="/gallery" method="get">
+                    <button type="submit" name="film" value={photo.film_stock_id}
+                        aria-label={`Find photos shot on ${photo.film_stock}`}>{photo.film_stock}</button>
+                </form>
+            ) : photo.film_stock ?? '—'}</dd></div>
             <div><dt>Format:</dt><dd>{photo.film_format ?? '—'}</dd></div>
-            <div><dt>Camera:</dt><dd>{photo.camera ?? '—'}</dd></div>
+            <div><dt>Camera:</dt><dd>{photo.camera_id && photo.camera ? (
+                <form action="/gallery" method="get">
+                    <button type="submit" name="camera" value={photo.camera_id}
+                        aria-label={`Find photos taken with ${photo.camera}`}>{photo.camera}</button>
+                </form>
+            ) : photo.camera ?? '—'}</dd></div>
             <div><dt>Roll:</dt><dd>{rollPath ? <a href={rollPath}>{photo.roll_name}</a> : '—'}</dd></div>
             <div><dt>Frame:</dt><dd>{photo.frame_number ?? '—'}</dd></div>
-            <div><dt>Taken:</dt><dd>{formattedDate ? <time datetime={photo.date_taken ?? undefined}>{formattedDate}</time> : '—'}</dd></div>
+            <div><dt>Taken:</dt><dd>{validDay ? (
+                <form action="/gallery" method="get">
+                    <input type="hidden" name="fromDate" value={day} />
+                    <input type="hidden" name="toDate" value={day} />
+                    <button type="submit" aria-label={`Find photos taken on ${formattedDate}`}>
+                        <time datetime={day}>{formattedDate}</time>
+                    </button>
+                </form>
+            ) : formattedDate ?? '—'}</dd></div>
+            {Astro.locals.friend && <div><dt>People:</dt><dd>{photo.people.length ? photo.people.map(({ id, firstName }, index) => (
+                <Fragment>{index > 0 && ', '}<form action="/gallery" method="get">
+                    <button type="submit" name="person" value={id}
+                        aria-label={`Find photos of ${firstName}`}>{firstName}</button>
+                </form></Fragment>
+            )) : '—'}</dd></div>}
         </dl>
         {palette.length > 0 && (
             <ul class="photo-palette" aria-label="Dominant colors">

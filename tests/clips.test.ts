@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { apply, localPlatform, migrate } from './platform.ts';
-import { clipNeighbor, clipPeople, findClip, listClips } from '../src/lib/clips/queries.ts';
+import { clipNeighbor, clipPeople, findClip, listClips, sampleClipMonths } from '../src/lib/clips/queries.ts';
 import { clipAssetKey, publishedAsset } from '../src/lib/clips/assets.ts';
 
 const hash = 'a'.repeat(64);
@@ -109,6 +109,18 @@ test('authorized projections, keyset pages, neighbors, assets, catalog and revis
     assert.equal(await clipNeighbor(db,false,first.clips[23],'newer',23),null);
     assert.equal(await clipNeighbor(db,false,second.clips[0],'newer',23),first.clips[0].id);
     assert.equal(new Set([...first.clips,...second.clips].map(c=>c.id)).size,26);
+
+    await db.prepare("UPDATE clips SET captured_date='2026-01-02' WHERE id='p0'").run();
+    await db.prepare("UPDATE clips SET captured_time='08:00:00' WHERE id='p9'").run();
+    const january = await listClips(db,false,undefined,'2026-01');
+    const rest = await listClips(db,false,january.clips.at(-1),'2026-01');
+    const ids = [...january.clips,...rest.clips].map(c=>c.id);
+    assert.equal(ids[0],'p9');
+    assert.equal(ids.at(-1),'p0');
+    assert.equal(new Set(ids).size,26);
+    assert.equal(ids.length,26);
+    assert.equal(await clipNeighbor(db,false,january.clips[23],'newer',0,'2026-01'),rest.clips[0].id);
+    assert.equal(await clipNeighbor(db,false,rest.clips[0],'older',0,'2026-01'),january.clips[23].id);
 });
 
 test('public and admin environments isolate all four local buckets', async () => {
@@ -160,4 +172,39 @@ test('archive, neighbor and asset lookups use indexed searches without temporary
             if (sql.includes('ORDER BY')) assert.ok(plan.includes(friend ? 'clips_friend_idx' : 'clips_public_idx'),plan);
         }
     }
+});
+
+test('month samples backfill, stay distinct and follow privacy, moves and removal', async t => {
+    const platform = await localPlatform();
+    t.after(() => platform.dispose());
+    const db = platform.env.DB;
+    await migrate(db,1,16);
+    for (const [i,id] of ['a','b','c','d','e','f'].entries()) {
+        await db.batch([reserve(db,id,i,i === 5 ? 'private' : 'public'), draft(db,id), publish(db,id)]);
+    }
+    await migrate(db,17);
+    async function check(friend: boolean, expected: Record<string,number>) {
+        const months = await sampleClipMonths(db,friend);
+        assert.deepEqual([...months.keys()],Object.keys(expected));
+        for (const [month, clips] of months) {
+            const count = expected[month];
+            assert.equal(clips.length,count <= 2 ? 1 : Math.min(count,4));
+            assert.equal(new Set(clips.map(c => c.id)).size,clips.length);
+            assert.ok(clips.every(c => c.total === count && (friend || c.visibility === 'public')));
+        }
+    }
+    await check(false,{'2026-01':5});
+    await check(true,{'2026-01':6});
+    await db.prepare("UPDATE clips SET visibility='private' WHERE id='a'").run();
+    await db.prepare("UPDATE clips SET captured_date='2026-02-01' WHERE id='b'").run();
+    await check(false,{'2026-02':1,'2026-01':3});
+    await check(true,{'2026-02':1,'2026-01':5});
+    await db.prepare("DELETE FROM clips WHERE id IN ('b','c')").run();
+    await check(false,{'2026-01':2});
+    await db.prepare("UPDATE clips SET status='archived' WHERE visibility='public'").run();
+    await check(false,{});
+    await check(true,{'2026-01':2});
+    await db.batch([reserve(db,'g',7),draft(db,'g'),publish(db,'g')]);
+    await check(false,{'2026-01':1});
+    await check(true,{'2026-01':3});
 });

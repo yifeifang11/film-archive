@@ -30,6 +30,9 @@ export type PublicPhoto = GalleryPhoto & {
 };
 
 type PhotoDetail = PublicPhoto & {
+    people: { id: string; firstName: string }[];
+    camera_id: string | null;
+    film_stock_id: string | null;
     frame_missing: number;
     frame_value: string;
     frame_padding: number;
@@ -208,13 +211,25 @@ export async function getPublicFilterOptions(friend = false) {
     };
 }
 
-export function findPublicPhoto(id: string, friend = false) {
+export async function findPublicPhoto(id: string, friend = false): Promise<PhotoDetail | null> {
+    // Only friend requests read tags. The admin editor normalizes whitespace in full names.
+    const tags = friend ? `(
+        SELECT json_group_array(json_object(
+            'id', people.id, 'firstName', substr(full_name, 1, instr(full_name || ' ', ' ') - 1)
+        ) ORDER BY normalized_name)
+        FROM photo_people JOIN people ON people.id = photo_people.person_id
+        WHERE photo_people.photo_id = photos.id
+    )` : 'NULL';
     // Pass the frame value through JavaScript as text to preserve SQLite integer precision.
-    return env.DB.prepare(`
-        SELECT ${photoColumns}, photos.frame_missing, CAST(photos.frame_value AS TEXT) AS frame_value, photos.frame_padding
+    const row = await env.DB.prepare(`
+        SELECT ${photoColumns}, cameras.id AS camera_id, film_stocks.id AS film_stock_id,
+            ${tags} AS people_json, photos.frame_missing, CAST(photos.frame_value AS TEXT) AS frame_value, photos.frame_padding
         ${photoFrom(friend)}
         AND photos.id = ?
-    `).bind(id).first<PhotoDetail>();
+    `).bind(id).first<Omit<PhotoDetail, 'people'> & { people_json: string | null }>();
+    if (!row) return null;
+    const { people_json, ...photo } = row;
+    return { ...photo, people: people_json ? JSON.parse(people_json) : [] };
 }
 
 export function findPublicRoll(id: string, friend = false) {
@@ -236,6 +251,7 @@ type RollThumbnail = Pick<PublicPhoto, 'id' | 'visibility' | 'width' | 'small_ke
 
 export async function listVisibleRolls(friend: boolean, preview = false) {
     const visibility = visiblePublished(friend);
+    const stats = friend ? 'total' : 'public';
     const [rolls, thumbnails] = await Promise.all([env.DB.prepare(`
         SELECT rolls.id, rolls.name, rolls.film_stock_id, film_stocks.manufacturer AS film_manufacturer,
             film_stocks.name AS film_name, film_stocks.iso AS film_iso,
@@ -246,23 +262,23 @@ export async function listVisibleRolls(friend: boolean, preview = false) {
                 ELSE trim(cameras.manufacturer) || ' ' || trim(cameras.model)
             END AS camera,
             film_stocks.manufacturer || ' ' || film_stocks.name AS film_stock, film_stocks.format,
-            count(photos.id) AS exposures,
-            min(nullif(substr(photos.date_taken, 1, 10), '')) AS first_date,
-            max(nullif(substr(photos.date_taken, 1, 10), '')) AS last_date
+            rolls.${stats}_exposure_count AS exposures,
+            rolls.${stats}_first_date AS first_date,
+            rolls.${stats}_last_date AS last_date
         FROM rolls
         JOIN cameras ON rolls.camera_id = cameras.id
         JOIN film_stocks ON rolls.film_stock_id = film_stocks.id
-        JOIN photos ON photos.roll_id = rolls.id AND ${visibility}
-        GROUP BY rolls.id, rolls.name, cameras.id, film_stocks.id
+        WHERE rolls.${stats}_exposure_count > 0
         ORDER BY rolls.name COLLATE NOCASE, rolls.id
     `).all<{
         id: string; name: string; camera: string; film_stock: string; format: string;
         film_stock_id: string; film_manufacturer: string; film_name: string; film_iso: number;
         exposures: number; first_date: string | null; last_date: string | null;
     }>(), env.DB.prepare(`
-        SELECT id, roll_id, visibility, width, small_key, medium_key, large_key FROM photos
+        SELECT id, roll_id, visibility, width, small_key, medium_key, large_key
+        FROM photos INDEXED BY photos_roll_thumbnails_idx
         WHERE ${visibility} AND roll_id IS NOT NULL AND roll_thumbnail = 1
-        ORDER BY roll_id, ${frameSort.join(', ')}
+        ORDER BY roll_id, frame_missing, frame_value, frame_padding, id
     `).all<RollThumbnail>()]);
     const stacks = new Map<string, RollThumbnail[]>();
     for (const thumbnail of thumbnails.results) {
