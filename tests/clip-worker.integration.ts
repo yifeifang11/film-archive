@@ -148,6 +148,26 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         }
         return response.text();
     }
+    const trail = await dispatch(domain + '/trail');
+    assert.equal(trail.status, 200);
+    assert.ok((await trail.text()).includes('id="trail"'));
+    assert.equal((await dispatch('https://' + host + '/api/trail', {headers:auth})).status, 404);
+    const sample = await dispatch(domain + '/api/trail');
+    assert.equal(sample.headers.get('Cache-Control'), 'no-store');
+    const publicPhoto = {kind:'photo', id:'p', src:'/media/p/s'};
+    assert.deepEqual(await sample.json(), [publicPhoto, {kind:'clip', id, src:poster, preview:previewPath}]);
+    // Grow a temporary public catalogue and verify reads stay bounded.
+    for (const size of [100, 1200]) {
+        await db.prepare(`INSERT INTO photos(id,checksum,status,visibility,published_at,width,height,small_key,medium_key,large_key)
+            WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<?)
+            SELECT 'bench-'||n,'bench-'||n,'published','public',CURRENT_TIMESTAMP,480,320,'s','m','l' FROM ids`).bind(size).run();
+        const label = 'trail-' + size;
+        const items = JSON.parse(await probe(label, '/api/trail'));
+        assert.equal(items.length, 40);
+        assert.equal(new Set(items.map((item: {id:string}) => item.id)).size, 40);
+        assert.ok((usage[label] as {rows:number}).rows < 160);
+        await db.prepare("DELETE FROM photos WHERE id LIKE 'bench-%'").run();
+    }
     const calendar = await probe('calendar','/calendar');
     assert.ok(calendar.includes(poster) && calendar.includes('1 clip'));
     assert.equal(calendar.match(/<time /g)?.length,365);
@@ -220,6 +240,9 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     const cookie = login.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie);
     await sitemap(false,cookie);
+    // Even signed-in visitors only receive public trail assets.
+    const friendTrail = await dispatch(domain + '/api/trail', {headers:{Cookie:cookie}});
+    assert.deepEqual(await friendTrail.json(), [publicPhoto]);
     const leap = await dispatch(domain + '/calendar',{headers:{Cookie:cookie}});
     assert.equal(leap.headers.get('Cache-Control'),'private, no-store');
     const february = await leap.text();

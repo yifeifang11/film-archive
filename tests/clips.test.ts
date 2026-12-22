@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { sampleTrail } from '../src/lib/gallery/trail-media.ts';
 import assert from 'node:assert/strict';
 import { apply, localPlatform, migrate } from './platform.ts';
 import { clipNeighbor, clipPeople, findClip, listClips, sampleClipMonths } from '../src/lib/clips/queries.ts';
@@ -207,4 +208,46 @@ test('month samples backfill, stay distinct and follow privacy, moves and remova
     await db.batch([reserve(db,'g',7),draft(db,'g'),publish(db,'g')]);
     await check(false,{'2026-01':1});
     await check(true,{'2026-01':3});
+});
+
+test('public trail slots backfill, compact and fill shortages across both media kinds', async t => {
+    const platform = await localPlatform();
+    t.after(() => platform.dispose());
+    const db = platform.env.DB;
+    await migrate(db, 1, 18);
+    await apply(db, 'tests/fixtures/v1.sql');
+    for (let i = 0; i < 12; i++) {
+        const id = 'clip' + i;
+        await db.batch([reserve(db, id, i), draft(db, id), publish(db, id)]);
+    }
+    await migrate(db, 19);
+
+    async function check(photos: number, clips: number) {
+        const rows = await sampleTrail(db);
+        assert.equal(rows.filter(row => row.kind === 'photo').length, photos);
+        assert.equal(rows.filter(row => row.kind === 'clip').length, clips);
+        assert.equal(new Set(rows.map(row => row.kind + row.id)).size, photos + clips);
+        const { results } = await db.prepare(`
+            SELECT t.kind FROM trail_totals t LEFT JOIN trail_slots s USING(kind)
+            GROUP BY t.kind HAVING count(slot) <> total OR coalesce(max(slot),0) <> total
+        `).all();
+        assert.deepEqual(results, []);
+        return rows;
+    }
+    assert.equal((await check(1, 12))[0].id, 'p');
+    await db.prepare(`INSERT INTO photos(id,checksum,status,visibility,published_at,width,height,small_key,medium_key,large_key)
+        WITH RECURSIVE ids(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM ids WHERE n<50)
+        SELECT 'p'||n,'hash'||n,'published','public',CURRENT_TIMESTAMP,480,320,'s','m','l' FROM ids`).run();
+    await check(30, 10);
+    await db.prepare("UPDATE clips SET visibility='private' WHERE id IN ('clip1','clip4')").run();
+    await db.prepare("DELETE FROM clips WHERE id='clip3'").run();
+    const mixed = await check(31, 9);
+    assert.ok(!mixed.some(row => ['clip1','clip4','clip3'].includes(row.id)));
+    await db.prepare("UPDATE clips SET status='archived'").run();
+    await check(40, 0);
+    await db.prepare("DELETE FROM photos WHERE id<>'q'").run();
+    await check(0, 0);
+    await db.prepare("UPDATE photos SET visibility='public' WHERE id='q'").run();
+    await db.batch([reserve(db, 'new', 15), draft(db, 'new'), publish(db, 'new')]);
+    assert.deepEqual((await check(1, 1)).map(row => row.id), ['q', 'new']);
 });
