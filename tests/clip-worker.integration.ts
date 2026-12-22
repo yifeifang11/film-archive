@@ -243,7 +243,9 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         headers:{Origin:domain,Cookie:cookie}});
     assert.match(logout.headers.get('set-cookie') ?? '',/Max-Age=0|Expires=Thu, 01 Jan 1970/i);
     for (const Cookie of ['', '__Host-film_archive_friend=' + expired]) {
-        assert.equal((await dispatch(detail,{headers:{Cookie}})).status,404);
+        const locked = await dispatch(detail,{headers:{Cookie},redirect:'manual'});
+        assert.equal(locked.status,302);
+        assert.equal(locked.headers.get('location'),'/friends?clip=sample');
         for (const url of privateAssets) {
             const response = await dispatch(url,{headers:{...range,Cookie}});
             assert.equal(response.status,404);

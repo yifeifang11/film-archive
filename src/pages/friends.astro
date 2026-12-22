@@ -1,4 +1,5 @@
 ---
+import { friendDestination } from '../lib/friends/destination';
 import ArchiveLayout from '../layouts/ArchiveLayout.astro';
 import { friendAccessEnabled } from '../lib/friends/session';
 
@@ -8,6 +9,11 @@ const headers = { 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex
 for (const [name, value] of Object.entries(headers)) Astro.response.headers.set(name, value);
 if (!friendAccessEnabled()) return new Response('Not found.', { status: 404, headers });
 
+const target = friendDestination(Astro.url.searchParams);
+if (target && Astro.locals.friend) {
+    return new Response(null, { status: 302, headers: { ...headers, Location: target.path } });
+}
+const login = '/api/friends/login' + (target ? '?' + target.query : '');
 const error = Astro.url.searchParams.get('error');
 const message = error === 'password' ? 'That password didn’t match.'
     : error === 'limited' ? 'Too many sign-in attempts. Try again in a minute.' : '';
@@ -18,15 +24,15 @@ const message = error === 'password' ? 'That password didn’t match.'
     {Astro.locals.friend ? (
         <form class="friend-form" action="/api/friends/logout" method="post">
             <a href="/gallery">View the unlocked gallery</a>
-            <button class="friend-button" type="submit">Lock private photos</button>
+            <button class="friend-button" type="submit">Lock private photos and clips</button>
         </form>
-    ) : <form class="friend-form" action="/api/friends/login" method="post">
+    ) : <form class="friend-form" action={login} method="post">
         {message && <p role="alert">{message}</p>}
         <div class="filter-field">
             <label for="friend-password">Shared password</label>
             <input id="friend-password" name="password" type="password" autocomplete="current-password" required maxlength="256" />
         </div>
-        <button class="friend-button" type="submit">Unlock photos</button>
+        <button class="friend-button" type="submit">Unlock photos and clips</button>
     </form>}
     {!Astro.locals.friend && <p class="password-note">Ask Yifei for the password :)</p>}
 </ArchiveLayout>

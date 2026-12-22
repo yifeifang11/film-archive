@@ -1,4 +1,5 @@
 ---
+import { unavailableDetail } from '../../lib/friends/destination';
 import { env } from 'cloudflare:workers';
 import ClipPlayer from '../../components/gallery/ClipPlayer.astro';
 import ArchiveLayout from '../../layouts/ArchiveLayout.astro';
@@ -13,7 +14,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 const { friend } = Astro.locals;
 const { id } = Astro.params;
 const clip = isPublicWorker() && id && validSegment(id) ? await findClip(env.DB, id, friend) : null;
-if (!clip) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+if (!clip) return await unavailableDetail('clip', id, Astro.locals.friend);
 
 const month = Astro.url.searchParams.get('month') === clip.captured_date.slice(0,7)
     ? clip.captured_date.slice(0,7) : undefined;

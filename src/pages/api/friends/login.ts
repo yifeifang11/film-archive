@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from 'cloudflare:workers';
+import { friendDestination } from '../../../lib/friends/destination';
 import { verifyPassword } from '../../../lib/friends/password';
 import { createFriendSession, friendAccessEnabled, friendCookie, friendCookieOptions, friendSessionAge } from '../../../lib/friends/session';
 
@@ -35,18 +36,20 @@ export const POST: APIRoute = async ({ request, url, cookies }) => {
         return new Response('Unsupported content type.', { status: 415, headers });
     }
 
+    const target = friendDestination(url.searchParams);
+    const retry = (error: string) => '/friends?error=' + error + (target ? '&' + target.query : '');
     const key = request.headers.get('CF-Connecting-IP') ?? 'unknown-ip';
     const limited = await env.FRIEND_LOGIN_LIMIT!.limit({ key }).catch(() => null);
     if (!limited) return new Response('Sign-in unavailable.', { status: 503, headers });
     if (!limited.success) {
-        return new Response(null, { status: 303, headers: { ...headers, Location: '/friends?error=limited' } });
+        return new Response(null, { status: 303, headers: { ...headers, Location: retry('limited') } });
     }
 
     const password = await readPassword(request).catch(() => '');
     if (!await verifyPassword(password, env.FRIEND_PASSWORD_HASH)) {
-        return new Response(null, { status: 303, headers: { ...headers, Location: '/friends?error=password' } });
+        return new Response(null, { status: 303, headers: { ...headers, Location: retry('password') } });
     }
 
     cookies.set(friendCookie, await createFriendSession(), { ...friendCookieOptions, maxAge: friendSessionAge });
-    return new Response(null, { status: 303, headers: { ...headers, Location: '/gallery' } });
+    return new Response(null, { status: 303, headers: { ...headers, Location: target?.path ?? '/gallery' } });
 };

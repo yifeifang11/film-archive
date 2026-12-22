@@ -17,7 +17,7 @@ test('built gallery mixes only authorized media and keeps filters across pages a
         modules, modulesRoot: root, compatibilityDate: '2026-11-23', d1Databases: { DB: 'gallery' },
         bindings: { SESSION_SECRET: '2'.repeat(64), FRIEND_PASSWORD_HASH: 'pbkdf2-sha256$100000$' + salt + '$'
             + pbkdf2Sync('test',Buffer.from(salt,'hex'),100000,32,'sha256').toString('hex') },
-        ratelimits: { FRIEND_LOGIN_LIMIT: { namespace_id: '50501', simple: { limit: 5, period: 60 } } },
+        ratelimits: { FRIEND_LOGIN_LIMIT: { namespace_id: '50501', simple: { limit: 6, period: 60 } } },
     }));
     t.after(() => mf.dispose());
     const db = await mf.getD1Database('DB') as unknown as D1Database;
@@ -81,8 +81,39 @@ test('built gallery mixes only authorized media and keeps filters across pages a
     const person = 'bbbbbbbb-bbbb-4bbb-abbb-bbbbbbbbbbbb';
     await db.prepare("INSERT INTO people VALUES (?, 'Clip Person', 'clip person')").bind(person).run();
     await db.prepare("INSERT INTO clip_people VALUES ('hidden', ?)").bind(person).run();
-    const login = await mf.dispatchFetch(origin+'/api/friends/login',{method:'POST',redirect:'manual',
-        headers:{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'},body:'password=test'});
+    const signIn = (query = '', password = 'test') => mf.dispatchFetch(origin + '/api/friends/login' + query, {
+        method: 'POST', redirect: 'manual', headers: { Origin: origin, 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'password=' + password,
+    });
+    for (const [path,query] of [['/photos/q','photo=q'],['/clips/hidden','clip=hidden']]) {
+        const locked = await mf.dispatchFetch(origin + path, {redirect:'manual'});
+        assert.equal(locked.status,302);
+        assert.equal(locked.headers.get('location'),'/friends?' + query);
+        assert.equal(locked.headers.get('cache-control'),'private, no-store');
+        assert.equal(locked.headers.get('x-robots-tag'),'noindex');
+        assert.equal(await locked.text(),'');
+        const form = await get('/friends?' + query);
+        assert.ok(form.includes('action="/api/friends/login?' + query + '"'));
+        const wrong = await signIn('?' + query,'wrong');
+        assert.equal(wrong.headers.get('location'),'/friends?error=password&' + query);
+        assert.ok((await get(wrong.headers.get('location')!)).includes('action="/api/friends/login?' + query + '"'));
+        const success = await signIn('?' + query);
+        assert.equal(success.status,303);
+        assert.equal(success.headers.get('location'),path);
+        const session = success.headers.get('set-cookie')?.split(';')[0];
+        assert.ok(session);
+        assert.ok((await get(path,session)).includes('private-'));
+    }
+    for (const path of ['/photos/missing','/clips/missing','/photos/r','/clips/draft','/private-media/q/qs',
+        '/private-clip-media/hidden/hidden/full.mp4']) {
+        assert.equal((await mf.dispatchFetch(origin+path,{redirect:'manual'})).status,404,path);
+    }
+    const invalid = await signIn('?clip=%2F%2Fexample.com&photo=..&returnTo=https://example.com');
+    assert.equal(invalid.headers.get('location'),'/gallery');
+    const login = await signIn();
+    const limited = await signIn('?clip=hidden');
+    assert.equal(limited.headers.get('location'),'/friends?error=limited&clip=hidden');
+    assert.equal(login.headers.get('location'),'/gallery');
     const cookie = login.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie);
     const privateDetail = await get('/clips/hidden',cookie);
