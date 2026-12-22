@@ -4,7 +4,7 @@ import type { GalleryPhoto } from './photos';
 
 type PhotoImage = Pick<GalleryPhoto, 'id' | 'visibility' | 'width' | 'small_key' | 'medium_key' | 'large_key'>;
 
-function imageUrl(photo: PhotoImage, key: string) {
+export function imageUrl(photo: Pick<PhotoImage, 'id' | 'visibility'>, key: string) {
     const path = key.split('/').map(encodeURIComponent).join('/');
     if (photo.visibility === 'private') return `/private-media/${encodeURIComponent(photo.id)}/${path}`;
     const configured = env.PUBLIC_PHOTOS_BASE_URL?.trim();

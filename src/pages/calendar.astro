@@ -1,0 +1,36 @@
+---
+import { env } from 'cloudflare:workers';
+import ArchiveLayout from '../layouts/ArchiveLayout.astro';
+import CalendarMonth from '../components/calendar/CalendarMonth.astro';
+import { calendarYear } from '../lib/gallery/calendar';
+import { isPublicWorker } from '../lib/gallery/photos';
+
+export const prerender = false;
+if (!isPublicWorker()) return new Response('Not found.', { status: 404 });
+Astro.response.headers.set('Cache-Control', 'no-store');
+const { year, startMonth, days, previous, next } = await calendarYear(env.DB, Astro.locals.friend, Astro.url.searchParams.get('year'));
+---
+<ArchiveLayout title={year + ' calendar · 7 seconds'} canonicalPath={'/calendar?year=' + year} noindex={!days.size}>
+    <div class="calendar">
+        <nav aria-label="Calendar years">
+            <span>{previous && <a href={'?year=' + previous} rel="prev">← {previous}</a>}</span>
+            <span>{next && <a href={'?year=' + next} rel="next">{next} →</a>}</span>
+        </nav>
+        {!days.size && <p>No dated photos or clips for {year}.</p>}
+        <div class="months">
+            {Array.from({ length: 12 - startMonth }, (_, index) => <CalendarMonth month={startMonth + index} {year} {days} />)}
+        </div>
+    </div>
+</ArchiveLayout>
+<style>
+    .calendar { max-width: 54rem; margin-inline: auto; }
+    .months { display: grid; gap: 5rem 4vw; }
+    @media (width >= 60rem) {
+        .calendar { max-width: none; }
+        .months { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    nav { display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+    span:last-child { text-align: right; }
+    nav:has(a) { margin-bottom: 2rem; }
+    p { text-align: center; color: var(--muted); }
+</style>

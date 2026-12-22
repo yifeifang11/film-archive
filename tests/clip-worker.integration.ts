@@ -148,7 +148,18 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         }
         return response.text();
     }
-    await probe('gallery','/gallery');
+    const calendar = await probe('calendar','/calendar');
+    assert.ok(calendar.includes(poster) && calendar.includes('1 clip'));
+    assert.equal(calendar.match(/<time /g)?.length,365);
+    assert.ok(!calendar.includes('/media/p/'));
+    await db.prepare(`UPDATE photos SET date_taken = CASE id WHEN 'p' THEN '2026-01-01T23:59:00-06:00'
+        WHEN 'q' THEN '2024-02-29' ELSE '2027-05-01' END`).run();
+    const mixed = await (await dispatch(domain + '/calendar')).text();
+    assert.ok(mixed.includes('1 photo, 1 clip') && mixed.includes('fromDate=2026-01-01&amp;toDate=2026-01-01'));
+    assert.ok(!mixed.includes('?year=2024') && !mixed.includes('?year=2027'));
+    const searchPage = await probe('gallery','/gallery');
+    assert.match(searchPage, /<a href="\/calendar">Calendar view<\/a>\s*<a [^>]*>Newest first<\/a>/);
+    assert.ok(!calendar.includes('href="/calendar"'));
     await probe('photo','/photos/p');
     await probe('grid','/clips');
     await probe('poster',poster);
@@ -165,8 +176,10 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     assert.equal(head.status,206);
     assert.equal(head.headers.get('Content-Range'),'bytes 7-9/10');
     assert.equal((await dispatch(asset.replace(domain,'https://' + host))).status,404);
-    const grid = await (await dispatch(archive)).text();
-    assert.ok(grid.includes('January 2026') && grid.includes('href="/clips/sample"'));
+    const months = await (await dispatch(archive)).text();
+    assert.ok(months.includes('href="/clip-months/2026-01"'));
+    const grid = await (await dispatch(domain + '/clip-months/2026-01')).text();
+    assert.ok(grid.includes('January 2026') && grid.includes('href="/clips/sample?month=2026-01"'));
     assert.ok(grid.includes('data-preview-start="3.4"'));
     assert.ok(grid.includes('data-preview=') && grid.includes('loading="lazy"'));
     assert.ok(!/<video|full.mp4|Morning|test person|source.mp4/i.test(grid));
@@ -207,6 +220,15 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     const cookie = login.headers.get('set-cookie')?.split(';')[0];
     assert.ok(cookie);
     await sitemap(false,cookie);
+    const leap = await dispatch(domain + '/calendar',{headers:{Cookie:cookie}});
+    assert.equal(leap.headers.get('Cache-Control'),'private, no-store');
+    const february = await leap.text();
+    assert.equal(february.match(/<time /g)?.length,335);
+    assert.ok(!february.includes('datetime="2024-01-'));
+    const later = await (await dispatch(domain + '/calendar?year=2026',{headers:{Cookie:cookie}})).text();
+    assert.ok(later.includes('?year=2024') && later.includes('datetime="2026-01-01"'));
+    assert.ok(february.includes('/private-media/q/qs') && february.includes('February 29, 2024, 1 photo'));
+    assert.ok(february.includes('?year=2026'));
     const friendsGallery = await dispatch(domain + '/gallery',{headers:{Cookie:cookie}});
     assert.equal(friendsGallery.headers.get('Cache-Control'),'private, no-store');
     const gallery = await friendsGallery.text();
@@ -223,7 +245,7 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         assert.equal(response.headers.get('X-Robots-Tag'),'noindex');
         const html = await response.text();
         assert.ok(html.includes('/private-clip-media/sample/') && !html.includes('og:image'));
-        assert.equal(/People:<\/dt>\s*<dd[^>]*>Test<\/dd>/i.test(html),url === detail);
+        assert.equal(/People:<\/dt>\s*<dd[^>]*>\s*<form[^>]*>\s*<button[^>]*name="person"[^>]*>Test<\/button>/i.test(html),url === detail);
         assert.ok(!/test person/i.test(html));
     }
     const privateKeys = await db.prepare('SELECT poster_key,preview_key,full_key,first_key FROM clips WHERE id=?')

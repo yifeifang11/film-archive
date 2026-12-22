@@ -41,7 +41,7 @@ type PhotoDetail = PublicPhoto & {
 
 const pageSize = 24;
 const publishedPublic = "photos.status = 'published' AND photos.visibility = 'public'";
-function visiblePublished(friend: boolean) {
+export function visiblePublished(friend: boolean) {
     return friend ? "photos.status = 'published' AND photos.visibility IN ('public', 'private')" : publishedPublic;
 }
 const sortDate = 'COALESCE(photos.date_taken, substr(photos.uploaded_at, 1, 10))';

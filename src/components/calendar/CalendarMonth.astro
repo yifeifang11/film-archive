@@ -1,0 +1,75 @@
+---
+import type { CalendarDay } from '../../lib/gallery/calendar';
+import { galleryHref } from '../../lib/gallery/links';
+import { imageUrl } from '../../lib/gallery/images';
+import { mediaPath } from '../../lib/clips/assets';
+
+interface Props { year: string; month: number; days: Map<string, CalendarDay> }
+const { year, month, days } = Astro.props;
+const first = new Date(Date.UTC(Number(year), month, 1));
+const name = first.toLocaleString('en', { month: 'long', timeZone: 'UTC' });
+const length = new Date(Date.UTC(Number(year), month + 1, 0)).getUTCDate();
+const prefix = first.toISOString().slice(0, 8);
+---
+<section id={name.toLowerCase()}>
+    <h2>{name.toLowerCase()} {year}</h2>
+    <div class="week">
+        {['sun','mon','tue','wed','thu','fri','sat'].map(label => <span>{label}</span>)}
+    </div>
+    <div class="dates">
+        {Array.from({length}, (_, index) => {
+            const number = index + 1;
+            const date = prefix + String(number).padStart(2, '0');
+            const item = days.get(date);
+            const style = index === 0 ? { gridColumnStart: first.getUTCDay() + 1 } : undefined;
+            if (!item) return <time datetime={date} style={style}>{number}</time>;
+            const counts = [
+                item.photos && item.photos + (item.photos === 1 ? ' photo' : ' photos'),
+                item.clips && item.clips + (item.clips === 1 ? ' clip' : ' clips'),
+            ].filter(Boolean).join(', ');
+            const src = item.kind === 'clip' ? mediaPath(item.id, item.cover, item.visibility) : imageUrl(item, item.cover);
+            return <a style={style} aria-label={name + ' ' + number + ', ' + year + ', ' + counts}
+                href={galleryHref('/gallery', 'newest', 1, {fromDate: date, toDate: date, media: 'all'})}>
+                <img src={src} loading="lazy" decoding="async" alt="" />
+                <time datetime={date}>{number}</time>
+                <small aria-hidden="true">{item.photos + item.clips}</small>
+            </a>;
+        })}
+    </div>
+</section>
+<style>
+    section { scroll-margin-top: 1rem; }
+    h2 { color: var(--accent); margin: 0 0 1rem; font: 400 3rem/1 var(--font-display); }
+    .week, .dates { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(2px, .55vw, 6px); }
+    .week { text-align: center; color: var(--muted); font-size: .85rem; margin-bottom: .7rem; }
+    .dates > * { aspect-ratio: 1; border-radius: 6px; display: grid; place-items: center; }
+    .dates time { font: 400 clamp(1.8rem, 5vw, 3rem)/1 var(--font-display); }
+    .dates > time { color: var(--muted); }
+    a { position: relative; isolation: isolate; background: var(--ink); color: white; text-decoration: none; }
+    img, a::before { border-radius: inherit; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
+    img { filter: brightness(85%) saturate(65%); }
+    a:is(:hover, :focus-visible) img { filter: brightness(105%) saturate(110%); }
+    @media (prefers-reduced-motion: no-preference) {
+        img { transition: filter 300ms ease; }
+    }
+    a::before { content: ''; background: radial-gradient(#0007, #0001); z-index: -1; }
+    a time { text-shadow: 0 1px 4px black; }
+    small {
+        display: none;
+        position: absolute;
+        top: 0;
+        right: 0;
+        transform: translate(25%, -25%);
+        place-items: center;
+        min-width: 1.85em;
+        padding-inline: .25em;
+        aspect-ratio: 1;
+        border-radius: 50%;
+        background: var(--accent);
+        color: var(--ink);
+        font: 700 clamp(.625rem, 1vw, .75rem)/1 var(--font-body);
+        pointer-events: none;
+    }
+    a:is(:hover, :focus-visible) { z-index: 1; }
+    a:is(:hover, :focus-visible) small { display: grid; }
+</style>

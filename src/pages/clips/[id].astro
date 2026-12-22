@@ -59,10 +59,8 @@ const date = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' 
             </dd></div>
             <div><dt>Time:</dt><dd>{clip.captured_time ? <time datetime={clip.captured_time}>{clip.captured_time}</time> : '—'}</dd></div>
             <div><dt>Location:</dt><dd>{clip.city_label ? (
-                <form action="/gallery" method="get">
-                    <button type="submit" name="location" value={clip.city_label}
-                        aria-label={`Find clips recorded in ${clip.city_label}`}>{clip.city_label}</button>
-                </form>
+                <a href={galleryHref('/gallery', 'newest', 1, { location: clip.city_label })} rel="nofollow"
+                    aria-label={`Find clips recorded in ${clip.city_label}`}>{clip.city_label}</a>
             ) : '—'}</dd></div>
             <div><dt>Camera:</dt><dd>{clip.camera_id && clip.camera ? (
                 <form action="/gallery" method="get">
