@@ -1,6 +1,11 @@
 @import url('https://fonts.googleapis.com/css2?family=LXGW+WenKai+Mono+TC:wght@400;700&family=Reenie+Beanie&display=swap');
 
 :root {
+    --cursor-default: url('/cursor/cursor.svg') 1 1, default;
+    --cursor-pointer: url('/cursor/pointer.svg') 7 1, pointer;
+    --cursor-grab: url('/cursor/grab.svg') 12 13, grab;
+    --cursor-grabbing: url('/cursor/grabbing.svg') 10 8, grabbing;
+    cursor: var(--cursor-default);
     color-scheme: light;
     --background: #F7F5F0;
     --ink: #292724;
@@ -11,4 +16,8 @@
     background: var(--background);
     color: var(--ink);
     font-family: var(--font-body);
+}
+
+:where(a[href], button:enabled, summary, select:enabled, input:is([type="checkbox"], [type="radio"], [type="range"], [type="submit"]):enabled) {
+    cursor: var(--cursor-pointer);
 }

@@ -28,6 +28,8 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
     const purged: string[] = [];
     const zone = 'a'.repeat(32);
     const base = {
+        // Astro checks the static asset binding when no page route matches.
+        serviceBindings: { ASSETS: () => new LocalResponse(null, {status:404}) },
         modules:[{type:'ESModule' as const,path:resolve(root,'usage.mjs'),
             contents:readFileSync('tests/worker-usage.mjs','utf8')}, ...modules], modulesRoot:root, compatibilityDate:'2026-11-23',
         d1Databases:{DB:'local-db'}, r2Buckets:{PUBLIC_CLIPS:'public',PRIVATE_CLIPS:'private', PHOTOS_PUBLIC:'images', PHOTOS_PRIVATE:'private-images'},
@@ -77,9 +79,10 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         const response = await dispatch(domain + '/sitemap.xml',{headers:{Cookie}});
         assert.equal(response.status,200);
         const xml = await response.text();
-        for (const path of ['/gallery','/rolls/roll','/photos/p','/clips']) {
+        for (const path of ['/','/calendar','/rolls','/gallery','/rolls/roll','/photos/p','/clips']) {
             assert.ok(xml.includes('https://7seconds.space' + path + '</loc>'),path);
         }
+        assert.ok(!xml.includes('/trail</loc>'));
         assert.equal(xml.includes('/clips/sample</loc>'),publicClip);
         assert.ok(!/photos\/[qr]|clip-media|test person|source.mp4/i.test(xml));
     }
@@ -148,9 +151,16 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         }
         return response.text();
     }
-    const trail = await dispatch(domain + '/trail');
-    assert.equal(trail.status, 200);
-    assert.ok((await trail.text()).includes('id="trail"'));
+    const home = await dispatch(domain + '/', {redirect:'manual'});
+    assert.equal(home.status, 200);
+    const homepage = await home.text();
+    assert.ok(homepage.includes('id="trail"'));
+    assert.ok(homepage.includes('"@type":"WebSite"'));
+    assert.ok(!(await (await dispatch(domain + '/rolls')).text()).includes('"@type":"WebSite"'));
+    const adminHome = await dispatch('https://' + host + '/', {headers:auth, redirect:'manual'});
+    assert.equal(adminHome.status, 302);
+    assert.equal(adminHome.headers.get('Location'), '/admin');
+    assert.equal((await dispatch(domain + '/trail', {redirect:'manual'})).status, 404);
     assert.equal((await dispatch('https://' + host + '/api/trail', {headers:auth})).status, 404);
     const sample = await dispatch(domain + '/api/trail');
     assert.equal(sample.headers.get('Cache-Control'), 'no-store');
@@ -169,6 +179,7 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         await db.prepare("DELETE FROM photos WHERE id LIKE 'bench-%'").run();
     }
     const calendar = await probe('calendar','/calendar');
+    assert.ok(calendar.includes('rel="canonical" href="https://7seconds.space/calendar"'));
     assert.ok(calendar.includes(poster) && calendar.includes('1 clip'));
     assert.equal(calendar.match(/<time /g)?.length,365);
     assert.ok(!calendar.includes('/media/p/'));

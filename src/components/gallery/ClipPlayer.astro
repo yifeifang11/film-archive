@@ -38,7 +38,7 @@ const { src, poster, described } = Astro.props;
 </div>
 <style>
     .clip-player { position: relative; overflow: hidden; }
-    video { display: block; cursor: pointer; width: 100%; height: auto; aspect-ratio: auto 16 / 9; }
+    video { display: block; cursor: var(--cursor-pointer); width: 100%; height: auto; aspect-ratio: auto 16 / 9; }
     .clip-player:fullscreen video { height: 100%; object-fit: contain; }
     .opening-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
     video[controls] + .opening-frame { display: none; }
@@ -46,20 +46,20 @@ const { src, poster, described } = Astro.props;
     .seek {
         display: block; appearance: none; margin: 0; width: 100%; height: 4px;
         background: linear-gradient(to right, var(--accent) var(--played, 0%), #dedede var(--played, 0%));
-        cursor: pointer; box-sizing: content-box; background-clip: content-box;
+        cursor: var(--cursor-pointer); box-sizing: content-box; background-clip: content-box;
         padding: 10px 0; margin-bottom: -10px; position: relative;
     }
-    .seek:active { cursor: grabbing; }
+    .seek:active { cursor: var(--cursor-grabbing); }
     .seek::-webkit-slider-thumb { appearance: none; width: 1px; height: 4px; background: transparent; }
     .seek::-moz-range-thumb { width: 1px; height: 4px; background: transparent; border: 0; }
     .buttons, .audio { display: flex; align-items: center; }
     .buttons { padding-inline: 4px; background: rgb(0 0 0 / 65%); }
     .audio { margin-left: auto; }
-    button { display: grid; place-items: center; width: 44px; height: 38px; background: none; border: 0; color: inherit; cursor: pointer; }
+    button { display: grid; place-items: center; width: 44px; height: 38px; background: none; border: 0; color: inherit; cursor: var(--cursor-pointer); }
     button:hover { color: var(--accent); }
     svg { width: 20px; height: 20px; }
     .volume {
-        appearance: none; width: 5rem; height: 24px; margin: 0 8px 0 0; cursor: pointer;
+        appearance: none; width: 5rem; height: 24px; margin: 0 8px 0 0; cursor: var(--cursor-pointer);
         background: linear-gradient(to right, var(--accent) var(--level, 0%), #dedede var(--level, 0%)) center / 100% 3px no-repeat;
     }
     .volume::-webkit-slider-thumb { appearance: none; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); }

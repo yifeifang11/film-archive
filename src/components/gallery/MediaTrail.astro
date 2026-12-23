@@ -1,27 +1,31 @@
----
-import ArchiveLayout from '../layouts/ArchiveLayout.astro';
-import { isPublicWorker } from '../lib/gallery/photos';
-
-export const prerender = false;
-if (!isPublicWorker()) return new Response('Not found.', { status: 404 });
-Astro.response.headers.set('Cache-Control', 'no-store');
----
-<ArchiveLayout title="Media trail · 7 seconds" canonicalPath="/trail">
     <section id="trail" aria-label="Media trail">
         <div class="hint">
-            <p>Explore the trail with a mouse or trackpad and motion enabled.</p>
+            <p>The media trail requires motion to be enabled.</p>
             <a href="/gallery">browse the archive →</a>
         </div>
         <div class="prints" aria-hidden="true"></div>
     </section>
-</ArchiveLayout>
 <script>
-    import { startTrail } from '../lib/gallery/media-trail';
+    import { startTrail } from '../../lib/gallery/media-trail';
     startTrail(document.querySelector<HTMLElement>('#trail')!);
 </script>
 <style>
     :global(.archive-main:has(#trail)) { display: grid; padding: 0; width: 100%; }
     #trail { display: grid; place-items: center; position: relative; min-height: 55svh; }
+    #trail[data-enabled] { touch-action: pinch-zoom; user-select: none; -webkit-user-select: none; }
+    @media (any-pointer: coarse), (width < 48rem) {
+        :global(html:has(#trail[data-enabled])), :global(body:has(#trail[data-enabled])) {
+            height: 100dvh;
+            min-height: 0;
+            overflow: hidden;
+            overscroll-behavior: none;
+        }
+        :global(body:has(#trail[data-enabled]) .archive-footer) {
+            padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+        }
+        :global(.archive-main:has(#trail)) { min-height: 0; }
+        #trail { min-height: 0; }
+    }
     .hint { text-align: center; padding: 1rem; }
     a { color: var(--muted); font-size: .875rem; }
     .prints { position: absolute; inset: 0; pointer-events: none; overflow: clip; }

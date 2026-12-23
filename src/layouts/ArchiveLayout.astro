@@ -33,7 +33,7 @@ if (Astro.locals.friend) {
             ? 'noindex, noimageindex, max-image-preview:none'
             : 'noimageindex, max-image-preview:none'} />
         {canonical && <link rel="canonical" href={canonical} />}
-        {canonical && canonicalPath === '/rolls' && <script type="application/ld+json" is:inline
+        {canonical && canonicalPath === '/' && <script type="application/ld+json" is:inline
             set:html={JSON.stringify(website).replace(/</g, '\\u003c')} />}
         {!Astro.locals.friend && metaDescription && <meta name="description" content={metaDescription} />}
         {canonical && <>

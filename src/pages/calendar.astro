@@ -10,7 +10,7 @@ if (!isPublicWorker()) return new Response('Not found.', { status: 404 });
 Astro.response.headers.set('Cache-Control', 'no-store');
 const { year, startMonth, days, previous, next } = await calendarYear(env.DB, Astro.locals.friend, Astro.url.searchParams.get('year'));
 ---
-<ArchiveLayout title={year + ' calendar · 7 seconds'} canonicalPath={'/calendar?year=' + year} noindex={!days.size}>
+<ArchiveLayout title={year + ' calendar · 7 seconds'} canonicalPath={previous ? '/calendar?year=' + year : '/calendar'} noindex={!days.size}>
     <div class="calendar">
         <nav aria-label="Calendar years">
             <span>{previous && <a href={'?year=' + previous} rel="prev">← {previous}</a>}</span>

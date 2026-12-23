@@ -28,7 +28,7 @@ img { display: block; }
     padding: 0;
     background: transparent;
     color: inherit;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
     font: 3rem/1 var(--font-display);
 }
 @media (width < 48rem) {
@@ -116,7 +116,7 @@ img { display: block; }
     .gallery-filters .filter-field:has(select)::after { display: none; }
 }
 .filter-actions { display: flex; flex-wrap: wrap; align-items: center; align-self: end; gap: 0.45rem 0.8rem; font-size: 0.85rem; }
-.filter-actions button, .friend-button { min-width: 0; min-height: 2.5rem; padding: 0.45rem 0.6rem; border: 0; border-radius: 0.25rem; background: var(--accent); color: var(--ink); cursor: pointer; font: 1.5rem/1 var(--font-display); }
+.filter-actions button, .friend-button { min-width: 0; min-height: 2.5rem; padding: 0.45rem 0.6rem; border: 0; border-radius: 0.25rem; background: var(--accent); color: var(--ink); cursor: var(--cursor-pointer); font: 1.5rem/1 var(--font-display); }
 :is(.filter-actions button, .friend-button):hover { background: var(--ink); color: var(--background); }
 .color-filter-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 0.8rem; margin: 1.4rem 0 1rem; font-size: 0.85rem; }
 .color-filter-summary .swatch { width: 1.35rem; }
@@ -124,7 +124,7 @@ img { display: block; }
 .gallery-filters :is(button, input, select, summary):focus-visible, .friend-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .color-field-label { font-size: 0.8rem; font-weight: 620; }
 .color-picker { position: relative; }
-.color-picker summary { display: flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; padding: 0.45rem 0.75rem; border: 1px solid var(--line); border-radius: 0.25rem; background: #fffdf8; cursor: pointer; }
+.color-picker summary { display: flex; align-items: center; gap: 0.45rem; min-height: 2.5rem; padding: 0.45rem 0.75rem; border: 1px solid var(--line); border-radius: 0.25rem; background: #fffdf8; cursor: var(--cursor-pointer); }
 .color-picker summary::after { content: ''; flex: none; width: 0.4rem; height: 0.4rem; margin-inline-start: auto; margin-inline-end: 0.15rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); }
 .color-picker[open] summary::after { transform: rotate(225deg); }
 .picker-swatch { flex: none; width: 0.9rem; height: 0.9rem; border: 1px solid #0003; border-radius: 50%; }
@@ -134,8 +134,8 @@ img { display: block; }
 .color-picker-panel .react-aria-ColorThumb[data-focus-visible] { outline: 2px solid var(--ink); outline-offset: 3px; }
 .color-picker .color-picker-range input { min-height: 1.25rem; margin: 0; padding: 0; background: transparent; border: 0; }
 .color-picker-actions { display: flex; justify-content: space-between; gap: 0.4rem; }
-.color-picker-actions button { border: 0; padding: 0.3rem 0.2rem; background: transparent; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
-.color-picker-actions button:disabled { opacity: 0.55; cursor: default; }
+.color-picker-actions button { border: 0; padding: 0.3rem 0.2rem; background: transparent; color: var(--ink); font: inherit; text-decoration: underline; cursor: var(--cursor-pointer); }
+.color-picker-actions button:disabled { opacity: 0.55; cursor: var(--cursor-default); }
 .sort-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 1rem; margin: 1.4rem 0 1rem; font-size: 0.8rem; }
 .sort-links a { color: var(--muted); text-decoration: none; }
 .sort-links a[aria-current], .sort-links a:hover { color: var(--ink); text-decoration: underline; }
@@ -164,7 +164,7 @@ img { display: block; }
 .photo-metadata { align-self: end; display: grid; gap: 0.35rem; margin: 0; font-size: 1.0625rem; overflow-wrap: anywhere; }
 .photo-metadata form { display: inline; }
 .photo-metadata button {
-    padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
+    padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: var(--cursor-pointer);
     text-align: inherit; text-decoration: underline; text-underline-offset: 0.24em; max-width: 100%;
 }
 .photo-metadata dt { display: inline; font-weight: 700; }
@@ -172,7 +172,7 @@ img { display: block; }
 .photo-palette { display: flex; padding: 0; margin: 0; list-style: none; }
 .photo-palette li { flex: var(--weight) 1 2.75rem; min-width: 0; }
 .swatch { display: block; background: var(--swatch); height: 1.35rem; border: 1px solid #0002; }
-.palette-link { display: block; width: 100%; height: 1.75rem; padding: 0; border: 0; background: var(--swatch); cursor: pointer; }
+.palette-link { display: block; width: 100%; height: 1.75rem; padding: 0; border: 0; background: var(--swatch); cursor: var(--cursor-pointer); }
 .palette-link:is(:hover, :focus-visible) { outline: 2px solid var(--ink); outline-offset: -2px; }
 
 @media (min-width: 64rem) {

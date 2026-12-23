@@ -1,10 +1,15 @@
 ---
+import MediaTrail from '../components/gallery/MediaTrail.astro';
+import ArchiveLayout from '../layouts/ArchiveLayout.astro';
 import { isPublicWorker } from '../lib/gallery/photos';
 
 export const prerender = false;
-
-return new Response(null, {
-    status: isPublicWorker() ? 301 : 302,
-    headers: { Location: isPublicWorker() ? '/rolls' : '/admin', 'Cache-Control': 'no-store' },
+if (!isPublicWorker()) return new Response(null, {
+    status: 302,
+    headers: { Location: '/admin', 'Cache-Control': 'no-store' },
 });
+Astro.response.headers.set('Cache-Control', 'no-store');
 ---
+<ArchiveLayout title="7 seconds" canonicalPath="/">
+    <MediaTrail />
+</ArchiveLayout>

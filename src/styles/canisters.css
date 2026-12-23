@@ -77,15 +77,15 @@ body:has(.canister-scene) { min-height: 100dvh; }
     position: absolute;
     top: 0;
     left: 0;
-    cursor: grab;
+    cursor: var(--cursor-grab);
     touch-action: none;
     transform-origin: 0 0;
     will-change: transform;
     z-index: 1;
 }
 .canister-stage[data-physics] .canister img { width: 100%; height: 100%; }
-.canister-stage[data-physics] .canister[data-dragging] { cursor: grabbing; z-index: 2; }
-.canister-stage[data-physics] .canister[aria-expanded="true"] { cursor: pointer; z-index: 4; }
+.canister-stage[data-physics] .canister[data-dragging] { cursor: var(--cursor-grabbing); z-index: 2; }
+.canister-stage[data-physics] .canister[aria-expanded="true"] { cursor: var(--cursor-pointer); z-index: 4; }
 .canister-stage[data-physics] .canister[data-spawning] { visibility: hidden; }
 .canister-stage[data-physics] .canister:focus-visible { z-index: 5; outline-offset: -3px; }
 
@@ -173,7 +173,7 @@ body:has(.canister-scene) { min-height: 100dvh; }
     font: inherit;
     text-decoration: underline;
     text-underline-offset: 0.24em;
-    cursor: pointer;
+    cursor: var(--cursor-pointer);
 }
 .film-actions button:hover { text-decoration-color: var(--accent); }
 .canister-stage[data-physics] .film-preview:not([data-open]) .film-actions { visibility: hidden; }

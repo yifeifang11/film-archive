@@ -1,8 +1,14 @@
 import type { TrailItem } from '../../pages/api/trail';
 
-const settings = {
-    maxVisible: 12, preload: 3, distance: 65, interval: 32, maxPerFrame: 2,
+const desktop = {
+    maxVisible: 12, maxVideos: 4, preload: 12, distance: 65, interval: 32, maxPerFrame: 2,
+    photoWidth: 225, clipWidth: 250, variation: 50, maxHeight: 350, offset: 0,
     fadeIn: 180, hold: 650, fadeOut: 550, stagger: 70, tilt: 8,
+};
+
+const touch = {
+    ...desktop, maxVisible: 8, maxVideos: 3, preload: 8, distance: 40, fadeOut: 500,
+    photoWidth: 110, clipWidth: 125, variation: 35, maxHeight: 190, offset: 30,
 };
 
 type Print = { item: TrailItem; image: HTMLImageElement };
@@ -10,53 +16,90 @@ type Print = { item: TrailItem; image: HTMLImageElement };
 export function startTrail(stage: HTMLElement) {
     const layer = stage.querySelector<HTMLElement>('.prints')!;
     const message = stage.querySelector('p')!;
-    const eligible = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)');
-    const player = document.createElement('video');
-    player.muted = player.playsInline = true;
-    player.hidden = true;
-    player.onplaying = () => { player.hidden = false; };
-    player.onerror = () => { player.hidden = true; };
+    const eligible = matchMedia('(prefers-reduced-motion: no-preference)');
+    const initialSettings = matchMedia('(pointer: coarse)').matches ? touch : desktop;
+    let settings = initialSettings;
+    let finger: number | undefined;
+    const players: HTMLVideoElement[] = [];
+
+    function recycle(player: HTMLVideoElement) {
+        player.onerror = null;
+        player.pause();
+        player.remove();
+        player.removeAttribute('poster');
+        player.removeAttribute('src');
+        player.load();
+    }
+
+    function attemptPlayback(player: HTMLVideoElement, node: HTMLElement) {
+        void player.play().catch(error => {
+            // Keep blocked previews attached for a direct user-gesture retry.
+            if (player.parentNode !== node || error.name === 'NotAllowedError') return;
+            if (player.paused) recycle(player);
+        });
+    }
+
+    function retryPreviews() {
+        for (const player of players) {
+            if (player.parentElement && player.paused) attemptPlayback(player, player.parentElement);
+        }
+    }
+
+    function playPreview(node: HTMLElement, src: string, poster: string) {
+        // A busy pool leaves this print on its poster without fetching the MP4.
+        const available = players.slice(0, settings.maxVideos).find(video => !video.parentNode);
+        if (!available && players.length >= settings.maxVideos) return;
+        const player = available ?? document.createElement('video');
+        if (!available) players.push(player);
+        // Keep the video in layout during startup with the still as its native poster.
+        player.defaultMuted = player.muted = player.playsInline = true;
+        player.poster = poster;
+        player.onerror = () => recycle(player);
+        node.append(player);
+        player.src = src;
+        attemptPlayback(player, node);
+    }
 
     const ready: Print[] = [];
-    const busy = new Set<TrailItem>();
-    const active = new Map<HTMLElement, { animation: Animation; item: TrailItem }>();
+    const decoded = new Map<TrailItem, HTMLImageElement>();
+    const loading = new Map<TrailItem, HTMLImageElement>();
+    const active = new Map<HTMLElement, Animation>();
     let pool: TrailItem[] | undefined;
     let request: AbortController | undefined;
-    let generation = 0;
+
     let frame = 0;
-    let previewTimer = 0;
     let point: { x: number; y: number } | undefined;
     let last: typeof point = undefined;
     let lastTime = -Infinity;
 
     function release(node: HTMLElement) {
-        const entry = active.get(node);
-        if (!entry) return;
-        entry.animation.cancel();
-        busy.delete(entry.item);
-        if (player.parentNode === node) {
-            player.pause();
-            player.hidden = true;
-            player.remove();
-            player.removeAttribute('src');
-            player.load();
-        }
+        const animation = active.get(node);
+        if (!animation) return;
+        animation.cancel();
+
+        const player = node.querySelector('video');
+        if (player) recycle(player);
         node.remove();
         active.delete(node);
     }
 
-    function reset() {
-        generation++;
+    function reset(event?: Event) {
+        if (finger !== undefined && stage.hasPointerCapture(finger)) stage.releasePointerCapture(finger);
+        finger = undefined;
+        for (const image of loading.values()) image.removeAttribute('src');
+        loading.clear();
         request?.abort();
         request = undefined;
-        clearTimeout(previewTimer);
         cancelAnimationFrame(frame);
         frame = 0;
         point = last = undefined;
         for (const node of active.keys()) release(node);
         ready.length = 0;
-        busy.clear();
+        if (!eligible.matches) decoded.clear();
         stage.toggleAttribute('data-enabled', eligible.matches && pool?.length !== 0);
+        if (event?.type === 'pagehide' || document.hidden || !eligible.matches) return;
+        if (pool) fill();
+        else void loadPool();
     }
 
     function unavailable(text: string) {
@@ -87,25 +130,36 @@ export function startTrail(stage: HTMLElement) {
     }
 
     function fill() {
-        if (!point || !pool || document.hidden) return;
-        const token = generation;
-        // Rotate used entries to the back. Never queue an item already decoding or on screen.
-        while (busy.size - active.size < settings.preload) {
-            const index = pool.findIndex(item => !busy.has(item));
-            if (index < 0) break;
-            const [item] = pool.splice(index, 1);
-            pool.push(item);
-            busy.add(item);
+        if (!pool || document.hidden || !eligible.matches) return;
+        // The shuffled pool doubles as a least-recently-used list. Unseen prints
+        // take priority; already decoded, inactive prints can fill any gaps.
+        ready.length = 0;
+        for (const item of pool) {
+            const image = decoded.get(item);
+            if (image && !image.isConnected) ready.push({ item, image });
+            if (ready.length === settings.preload) break;
+        }
+
+        // Once the buffer is full, warm the remaining stills at lower priority.
+        const warming = ready.length >= settings.preload;
+        const limit = warming ? 2 : 6;
+        for (const item of pool) {
+            if (loading.size >= limit) break;
+            if (decoded.has(item) || loading.has(item)) continue;
             const image = new Image();
+            loading.set(item, image);
             image.alt = '';
+            image.fetchPriority = warming ? 'low' : 'auto';
             image.src = item.src;
             image.decode().then(() => {
-                if (token !== generation) return;
-                ready.push({ item, image });
+                if (loading.get(item) !== image) return;
+                loading.delete(item);
+                decoded.set(item, image);
+                fill();
                 if (point && !frame) frame = requestAnimationFrame(draw);
             }, () => {
-                if (token !== generation || !pool) return;
-                busy.delete(item);
+                if (loading.get(item) !== image || !pool) return;
+                loading.delete(item);
                 pool.splice(pool.indexOf(item), 1);
                 if (!pool.length) unavailable('The trail could not load. Refresh to try again.');
                 else fill();
@@ -114,27 +168,22 @@ export function startTrail(stage: HTMLElement) {
     }
 
     function show({ item, image }: Print, x: number, y: number, cadence: number) {
-        const oldest = active.keys().next().value;
-        if (oldest && active.size >= settings.maxVisible) release(oldest);
+        if (!pool) return;
+        pool.splice(pool.indexOf(item), 1);
+        pool.push(item);
+        // Leave one decoded print in reserve while the initial downloads catch up.
+        const visibleLimit = Math.min(settings.maxVisible, Math.max(1, decoded.size - 1));
+        while (active.size >= visibleLimit) release(active.keys().next().value!);
         const node = document.createElement('figure');
-        const width = (item.preview ? 200 : 180) + Math.random() * 40;
+        const width = (item.preview ? settings.clipWidth : settings.photoWidth) + Math.random() * settings.variation;
         const angle = (Math.random() * 2 - 1) * settings.tilt;
-        node.style.width = Math.min(width, 280 * image.naturalWidth / image.naturalHeight) + 'px';
+        node.style.width = Math.min(width, settings.maxHeight * image.naturalWidth / image.naturalHeight) + 'px';
         node.style.left = x + 'px';
         node.style.top = y + 'px';
         node.style.transform = `translate(-50%, -50%) rotate(${angle}deg)`;
         node.append(image);
         layer.append(node);
-        // Fast sweeps show the poster. Start decoding only when the trail slows.
-        const preview = item.preview;
-        if (preview && !player.parentNode && cadence >= settings.interval) {
-            previewTimer = window.setTimeout(() => {
-                if (!active.has(node) || player.parentNode) return;
-                node.append(player);
-                player.src = preview;
-                void player.play().catch(() => { /* Keep the poster if playback is blocked. */ });
-            }, 110);
-        }
+        if (item.preview) playPreview(node, item.preview, image.src);
         const { hold, fadeOut } = settings;
         const fadeIn = Math.min(settings.fadeIn, Math.max(45, cadence * 1.5));
         const duration = settings.fadeIn + hold + fadeOut;
@@ -142,11 +191,12 @@ export function startTrail(stage: HTMLElement) {
             { opacity: 0 }, { opacity: 1, offset: fadeIn / duration },
             { opacity: 1, offset: 1 - fadeOut / duration }, { opacity: 0 },
         ], { duration, fill: 'forwards' });
-        active.set(node, { animation, item });
+        active.set(node, animation);
         animation.onfinish = () => {
             if (!active.has(node)) return;
             release(node);
-            if (point) fill();
+            fill();
+            if (point && !frame) frame = requestAnimationFrame(draw);
         };
     }
 
@@ -169,7 +219,6 @@ export function startTrail(stage: HTMLElement) {
             Math.max(1, Math.floor(distance / (settings.distance * 1.5))));
         const rect = layer.getBoundingClientRect();
         const cadence = elapsed / count;
-        clearTimeout(previewTimer);
         for (let i = 1; i <= count; i++) {
             show(ready.shift()!, origin.x + dx * i / count - rect.left,
                 origin.y + dy * i / count - rect.top, cadence);
@@ -178,8 +227,8 @@ export function startTrail(stage: HTMLElement) {
         // Work backwards so even prints created in one frame finish in order.
         // Compress the oldest fades as the trail approaches its visible limit.
         let nextFinish = Infinity;
-        let slots = settings.maxVisible;
-        for (const { animation } of [...active.values()].reverse()) {
+        let slots = Math.min(settings.maxVisible, Math.max(4, decoded.size - 1));
+        for (const animation of [...active.values()].reverse()) {
             const duration = Number(animation.effect!.getTiming().duration);
             const left = duration - Number(animation.currentTime);
             const budget = slots <= 4 ? slots * Math.max(20, cadence) : Infinity;
@@ -196,16 +245,54 @@ export function startTrail(stage: HTMLElement) {
         fill();
     }
 
-    stage.addEventListener('pointermove', event => {
-        if (!eligible.matches || event.pointerType === 'touch' || document.hidden) return;
-        point = { x: event.clientX, y: event.clientY };
-        if (!pool && !request) void loadPool();
-        if (!ready.length) fill();
+    function track(event: PointerEvent) {
+        point = { x: event.clientX, y: event.clientY - settings.offset };
+
         if (!frame) frame = requestAnimationFrame(draw);
+    }
+
+    stage.addEventListener('pointerdown', event => {
+        if (event.pointerType !== 'touch' || !event.isPrimary || !stage.hasAttribute('data-enabled')) return;
+        finger = event.pointerId;
+        stage.setPointerCapture(finger);
+        settings = touch;
+        // A hybrid device can switch from mouse to touch mid-trail.
+        for (const player of players.slice(settings.maxVideos)) {
+            if (player.parentNode) recycle(player);
+        }
+        last = undefined;
+        lastTime = -Infinity;
+        track(event);
     });
-    stage.addEventListener('pointerleave', () => { point = last = undefined; });
+    stage.addEventListener('pointermove', event => {
+        if (!stage.hasAttribute('data-enabled') || document.hidden) return;
+        if (event.pointerType === 'touch') {
+            if (finger !== event.pointerId) return;
+        } else {
+            if (finger !== undefined) return;
+            settings = desktop;
+        }
+        track(event);
+    });
+    function endTouch(event: PointerEvent) {
+        if (event.pointerId !== finger) return;
+        finger = undefined;
+        point = last = undefined;
+    }
+    stage.addEventListener('touchstart', retryPreviews, { passive: true });
+    stage.addEventListener('touchend', retryPreviews, { passive: true });
+    stage.addEventListener('click', retryPreviews);
+    stage.addEventListener('pointerup', endTouch);
+    stage.addEventListener('pointercancel', endTouch);
+    stage.addEventListener('lostpointercapture', endTouch);
+    stage.addEventListener('pointerleave', () => {
+        if (finger === undefined) point = last = undefined;
+    });
     eligible.addEventListener('change', reset);
     document.addEventListener('visibilitychange', reset);
     window.addEventListener('pagehide', reset);
+    window.addEventListener('pageshow', event => {
+        if (event.persisted) reset();
+    });
     reset();
 }
