@@ -25,6 +25,7 @@ export function startTrail(stage: HTMLElement) {
     function recycle(player: HTMLVideoElement) {
         player.onerror = null;
         player.pause();
+        player.loop = false;
         player.remove();
         player.removeAttribute('poster');
         player.removeAttribute('src');
@@ -67,13 +68,16 @@ export function startTrail(stage: HTMLElement) {
     let pool: TrailItem[] | undefined;
     let request: AbortController | undefined;
 
+    const held = new Map<HTMLElement, Animation>();
+    let tap: { node: HTMLElement; x: number; y: number } | undefined;
+
     let frame = 0;
     let point: { x: number; y: number } | undefined;
     let last: typeof point = undefined;
     let lastTime = -Infinity;
 
     function release(node: HTMLElement) {
-        const animation = active.get(node);
+        const animation = active.get(node) ?? held.get(node);
         if (!animation) return;
         animation.cancel();
 
@@ -81,11 +85,13 @@ export function startTrail(stage: HTMLElement) {
         if (player) recycle(player);
         node.remove();
         active.delete(node);
+        held.delete(node);
     }
 
     function reset(event?: Event) {
         if (finger !== undefined && stage.hasPointerCapture(finger)) stage.releasePointerCapture(finger);
         finger = undefined;
+        tap = undefined;
         for (const image of loading.values()) image.removeAttribute('src');
         loading.clear();
         request?.abort();
@@ -94,6 +100,7 @@ export function startTrail(stage: HTMLElement) {
         frame = 0;
         point = last = undefined;
         for (const node of active.keys()) release(node);
+        for (const node of held.keys()) release(node);
         ready.length = 0;
         if (!eligible.matches) decoded.clear();
         stage.toggleAttribute('data-enabled', eligible.matches && pool?.length !== 0);
@@ -172,7 +179,7 @@ export function startTrail(stage: HTMLElement) {
         pool.splice(pool.indexOf(item), 1);
         pool.push(item);
         // Leave one decoded print in reserve while the initial downloads catch up.
-        const visibleLimit = Math.min(settings.maxVisible, Math.max(1, decoded.size - 1));
+        const visibleLimit = Math.min(settings.maxVisible, Math.max(1, decoded.size - held.size - 1));
         while (active.size >= visibleLimit) release(active.keys().next().value!);
         const node = document.createElement('figure');
         const width = (item.preview ? settings.clipWidth : settings.photoWidth) + Math.random() * settings.variation;
@@ -187,17 +194,44 @@ export function startTrail(stage: HTMLElement) {
         const { hold, fadeOut } = settings;
         const fadeIn = Math.min(settings.fadeIn, Math.max(45, cadence * 1.5));
         const duration = settings.fadeIn + hold + fadeOut;
+        // Switch cursors exactly at the opacity boundaries, even during accelerated fades.
+        const start = fadeIn / duration;
+        const end = 1 - fadeOut / duration;
         const animation = node.animate([
-            { opacity: 0 }, { opacity: 1, offset: fadeIn / duration },
-            { opacity: 1, offset: 1 - fadeOut / duration }, { opacity: 0 },
+            { opacity: 0, cursor: 'var(--cursor-default)' },
+            { opacity: 1, cursor: 'var(--cursor-default)', offset: start },
+            { opacity: 1, cursor: 'var(--cursor-pointer)', offset: start },
+            { opacity: 1, cursor: 'var(--cursor-pointer)', offset: end },
+            { opacity: 1, cursor: 'var(--cursor-default)', offset: end },
+            { opacity: 0, cursor: 'var(--cursor-default)' },
         ], { duration, fill: 'forwards' });
         active.set(node, animation);
-        animation.onfinish = () => {
-            if (!active.has(node)) return;
-            release(node);
-            fill();
-            if (point && !frame) frame = requestAnimationFrame(draw);
+        animation.onfinish = () => finish(node);
+        node.onclick = event => {
+            if (event instanceof PointerEvent && event.pointerType === 'touch') return;
+            holdPrint(node);
         };
+    }
+
+    function finish(node: HTMLElement) {
+        release(node);
+        fill();
+        if (point && !frame) frame = requestAnimationFrame(draw);
+    }
+
+    function holdPrint(node: HTMLElement) {
+        const animation = active.get(node);
+        if (!animation || getComputedStyle(node).opacity !== '1') return;
+        active.delete(node);
+        animation.onfinish = null;
+        animation.cancel();
+        const video = node.querySelector('video');
+        if (video) video.loop = true;
+        const fade = node.animate([{ opacity: 1 }, { opacity: 0 }], {
+            delay: 5000, duration: settings.fadeOut, fill: 'both',
+        });
+        held.set(node, fade);
+        fade.onfinish = () => finish(node);
     }
 
     function draw(now: number) {
@@ -227,7 +261,7 @@ export function startTrail(stage: HTMLElement) {
         // Work backwards so even prints created in one frame finish in order.
         // Compress the oldest fades as the trail approaches its visible limit.
         let nextFinish = Infinity;
-        let slots = Math.min(settings.maxVisible, Math.max(4, decoded.size - 1));
+        let slots = Math.min(settings.maxVisible, Math.max(4, decoded.size - held.size - 1));
         for (const animation of [...active.values()].reverse()) {
             const duration = Number(animation.effect!.getTiming().duration);
             const left = duration - Number(animation.currentTime);
@@ -258,16 +292,22 @@ export function startTrail(stage: HTMLElement) {
         settings = touch;
         // A hybrid device can switch from mouse to touch mid-trail.
         for (const player of players.slice(settings.maxVideos)) {
-            if (player.parentNode) recycle(player);
+            if (player.parentElement && !held.has(player.parentElement)) recycle(player);
         }
         last = undefined;
         lastTime = -Infinity;
+        if (event.target instanceof HTMLElement && active.has(event.target)) {
+            tap = { node: event.target, x: event.clientX, y: event.clientY };
+            return;
+        }
         track(event);
     });
     stage.addEventListener('pointermove', event => {
         if (!stage.hasAttribute('data-enabled') || document.hidden) return;
         if (event.pointerType === 'touch') {
             if (finger !== event.pointerId) return;
+            if (tap && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) < 10) return;
+            tap = undefined;
         } else {
             if (finger !== undefined) return;
             settings = desktop;
@@ -276,6 +316,8 @@ export function startTrail(stage: HTMLElement) {
     });
     function endTouch(event: PointerEvent) {
         if (event.pointerId !== finger) return;
+        if (tap && event.type === 'pointerup') holdPrint(tap.node);
+        tap = undefined;
         finger = undefined;
         point = last = undefined;
     }

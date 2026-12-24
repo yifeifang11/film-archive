@@ -31,3 +31,5 @@ pnpm-debug.log*
 
 # Local excerpt manifests and generated media
 .clip-work/
+
+src/content/about.md

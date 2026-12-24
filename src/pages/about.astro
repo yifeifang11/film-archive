@@ -1,0 +1,26 @@
+---
+import { Content } from '../content/about.md';
+import ArchiveLayout from '../layouts/ArchiveLayout.astro';
+import { isPublicWorker } from '../lib/gallery/photos';
+
+export const prerender = false;
+
+if (!isPublicWorker()) {
+    return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+}
+---
+
+<ArchiveLayout title="About | 7 seconds" canonicalPath="/about">
+    <article class="about">
+        <Content />
+    </article>
+</ArchiveLayout>
+
+<style>
+    .about { line-height: 1.65; }
+    @media (min-width: 64rem) {
+        .about { width: 60%; }
+    }
+    .about :global(p) { margin-block: 0.65rem; }
+    .about :global(p + p) { margin-block-start: 1rem; }
+</style>
