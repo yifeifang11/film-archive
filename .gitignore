@@ -33,3 +33,6 @@ pnpm-debug.log*
 .clip-work/
 
 src/content/about.md
+
+# Local About page photos, clips, and previews
+/public/about/

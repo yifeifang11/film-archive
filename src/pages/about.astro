@@ -1,5 +1,5 @@
 ---
-import { Content } from '../content/about.md';
+import { Content, frontmatter } from '../content/about.md';
 import ArchiveLayout from '../layouts/ArchiveLayout.astro';
 import { isPublicWorker } from '../lib/gallery/photos';
 
@@ -11,16 +11,147 @@ if (!isPublicWorker()) {
 ---
 
 <ArchiveLayout title="About | 7 seconds" canonicalPath="/about">
-    <article class="about">
-        <Content />
-    </article>
+    <div class="about-layout">
+        <article class="about">
+            <Content />
+        </article>
+        <div class="preview" data-previews={JSON.stringify(frontmatter.previews)}>
+            <picture>
+                <source media="(min-width: 64rem)" srcset="/about/photos/IMG_1807.JPG" />
+                <img src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" width="3024" height="2005" />
+            </picture>
+            <div class="media" aria-hidden="true"></div>
+        </div>
+    </div>
 </ArchiveLayout>
 
 <style>
     .about { line-height: 1.65; }
+    .preview { display: none; }
     @media (min-width: 64rem) {
-        .about { width: 60%; }
+        .about-layout {
+            display: grid;
+            grid-template-columns: 60% 1fr;
+            gap: 4%;
+            align-items: start;
+        }
+        .preview {
+            display: block;
+            position: sticky;
+            top: 2rem;
+            margin-top: 0.65rem;
+        }
+        .media, .media > :global(*) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+        .preview.showing picture { visibility: hidden; }
+        picture img { display: block; width: 100%; height: auto; }
     }
     .about :global(p) { margin-block: 0.65rem; }
     .about :global(p + p) { margin-block-start: 1rem; }
 </style>
+
+<script>
+    const preview = document.querySelector<HTMLElement>('.preview');
+    const media = preview?.querySelector<HTMLElement>('.media');
+    const desktop = matchMedia('(min-width: 64rem)');
+
+    if (media && preview?.dataset.previews) {
+        type Item = HTMLImageElement | HTMLVideoElement;
+        const previews: Record<string, string[]> = JSON.parse(preview.dataset.previews);
+        let active: string[] | undefined;
+        let current: Item | undefined;
+        let pending: Item | undefined;
+        let index = 0;
+        const clipSeconds = 3.5;
+        let timer: number | undefined;
+
+        const release = (item?: Item) => {
+            if (!item) return;
+            item.remove();
+            item.removeAttribute('src');
+            if (item instanceof HTMLVideoElement) item.load();
+        };
+
+        const stop = () => {
+            window.clearTimeout(timer);
+            active = undefined;
+            preview.classList.remove('showing');
+            release(pending);
+            release(current);
+            pending = current = undefined;
+        };
+
+        const next = async () => {
+            if (!active) return;
+            window.clearTimeout(timer);
+            release(pending);
+            // Freeze the outgoing frame until its replacement is ready.
+            if (current instanceof HTMLVideoElement) current.pause();
+            const src = active[index];
+            index = (index + 1) % active.length;
+            const item = /\.(jpe?g|png|webp|avif)$/i.test(src)
+                ? new Image() : document.createElement('video');
+            pending = item;
+            item.style.opacity = '0';
+            media.append(item);
+            try {
+                if (item instanceof HTMLVideoElement) {
+                    item.muted = true;
+                    item.playsInline = true;
+                    item.src = src;
+                    await item.play();
+                } else {
+                    item.alt = '';
+                    item.src = src;
+                    await item.decode();
+                }
+            } catch {
+                if (pending === item) stop();
+                return;
+            }
+
+            // A newer hover or a click can supersede an in-flight load.
+            if (pending !== item) return;
+            pending = undefined;
+            release(current);
+            current = item;
+            item.style.opacity = '1';
+            preview.classList.add('showing');
+
+            if (item instanceof HTMLImageElement) {
+                if (active.length > 1) timer = window.setTimeout(next, 1000);
+                return;
+            }
+
+            const schedule = () => {
+                if (current !== item || pending || active === previews['ski-trip']) return;
+                window.clearTimeout(timer);
+                timer = window.setTimeout(next, (clipSeconds - item.currentTime) * 1000);
+            };
+            item.onwaiting = () => {
+                if (current === item) window.clearTimeout(timer);
+            };
+            item.onplaying = schedule;
+            item.onended = () => {
+                if (current === item && !pending) next();
+            };
+            schedule();
+        };
+
+        for (const link of document.querySelectorAll<HTMLAnchorElement>('.about a[href^="#"]')) {
+            const items = previews[link.hash.slice(1)];
+            const start = () => {
+                if (!desktop.matches || active === items) return;
+                if (!items?.length) return stop();
+                active = items;
+                index = 0;
+                next();
+            };
+            link.addEventListener('mouseenter', start);
+            link.addEventListener('focus', start);
+            if (items?.length) link.addEventListener('click', event => event.preventDefault());
+        }
+
+        document.addEventListener('click', stop, true);
+        desktop.addEventListener('change', stop);
+    }
+</script>
