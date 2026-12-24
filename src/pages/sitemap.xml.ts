@@ -12,7 +12,7 @@ export const GET: APIRoute = async ({ locals }) => {
     // Consult D1 before reusing an edge copy so publication changes invalidate every location.
     const revision = await env.DB.prepare('SELECT revision FROM public_sitemap_revision WHERE id = 1').first<number>('revision');
     if (revision === null) return new Response(null, { status: 503, headers });
-    const cache = await caches.open('public-archive-sitemap-v3').catch(() => undefined);
+    const cache = await caches.open('public-archive-sitemap-v4').catch(() => undefined);
     const cacheKey = new Request(`${archiveOrigin}/sitemap.xml?revision=${revision}`);
     const cached = await cache?.match(cacheKey).catch(() => undefined);
     if (cached) return new Response(cached.body, { headers });
@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ locals }) => {
         WHERE status = 'published' AND visibility = 'public'
         ORDER BY section, id
     `).all<{ section: 'photos' | 'clips'; id: string; roll_id: string | null }>();
-    const paths = new Set(['/', '/rolls', '/gallery', '/clips', '/calendar']);
+    const paths = new Set(['/', '/rolls', '/gallery', '/clips', '/calendar', '/about']);
     for (const { id, roll_id, section } of results) {
         paths.add(`/${section}/${encodeURIComponent(id)}`);
         if (roll_id !== null) paths.add(`/rolls/${encodeURIComponent(roll_id)}`);

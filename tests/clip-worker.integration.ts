@@ -79,7 +79,7 @@ test('built Astro media and lifecycle routes enforce Worker, Access, Origin and 
         const response = await dispatch(domain + '/sitemap.xml',{headers:{Cookie}});
         assert.equal(response.status,200);
         const xml = await response.text();
-        for (const path of ['/','/calendar','/rolls','/gallery','/rolls/roll','/photos/p','/clips']) {
+        for (const path of ['/','/calendar','/about','/rolls','/gallery','/rolls/roll','/photos/p','/clips']) {
             assert.ok(xml.includes('https://7seconds.space' + path + '</loc>'),path);
         }
         assert.ok(!xml.includes('/trail</loc>'));
